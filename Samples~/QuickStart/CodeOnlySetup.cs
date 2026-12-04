@@ -1,0 +1,35 @@
+using TNGame.IAP;
+using UnityEngine;
+
+namespace TNGame.IAP.Samples
+{
+    /// <summary>
+    /// Configure everything from code instead of the asset (disable Auto Initialize or delete the asset).
+    /// (Cấu hình hoàn toàn bằng code thay vì asset.)
+    /// </summary>
+    public sealed class CodeOnlySetup : MonoBehaviour
+    {
+        private async void Start()
+        {
+            var config = IAPConfig.Create()
+                .WithApiKeys("appl_XXXXXXXX", "goog_XXXXXXXX")
+                .WithVipEntitlement("vip")
+                .AddConsumable("gems_100", new Reward("gem", 100))
+                .AddConsumable("gems_500", new Reward("gem", 500), new Reward("coin", 1000))
+                .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
+                .AddSubscription("vip_monthly", "vip")
+                .AddSubscription("vip_yearly", "vip");
+
+            var ok = await GameIAP.InitializeAsync(config);
+            Debug.Log("IAP ready (Sẵn sàng): " + ok);
+        }
+
+        /// <summary>Hook to a UI Button. (Nối vào UI Button.)</summary>
+        public async void BuyGems()
+        {
+            // Buy with async/await (Mua với async/await)
+            var result = await GameIAP.BuyAsync("gems_100");
+            Debug.Log(result);
+        }
+    }
+}
