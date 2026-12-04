@@ -5,13 +5,20 @@ namespace TNGame.IAP.Samples
 {
     /// <summary>
     /// Already have your own wallet/save system? Route purchased rewards into it.
-    /// (Đã có hệ thống ví/save riêng? Chuyển phần thưởng mua được vào đó.)
+    /// Register in Awake so purchases recovered at startup also reach it.
+    /// (Đã có hệ thống ví/save riêng? Chuyển phần thưởng mua được vào đó. Đăng ký trong Awake để giao dịch
+    /// được trao lại lúc khởi động cũng tới được đây.)
     /// </summary>
     public sealed class EconomyBridge : MonoBehaviour, IRewardHandler
     {
-        private void Start()
+        private void Awake()
         {
-            GameIAP.WhenReady(() => GameIAP.Inventory.RewardHandler = this);
+            GameIAP.SetRewardHandler(this);
+        }
+
+        private void OnDestroy()
+        {
+            GameIAP.SetRewardHandler(null);
         }
 
         public void Grant(RewardGrant grant)
