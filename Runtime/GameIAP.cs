@@ -17,6 +17,9 @@ namespace TNGame.IAP
     {
         private static IAPManager s_manager;
         private static readonly List<Action> s_whenReady = new List<Action>();
+        private static readonly List<IPurchaseValidator> s_validators = new List<IPurchaseValidator>();
+        private static readonly List<IEntitlementProvider> s_entitlementProviders = new List<IEntitlementProvider>();
+        private static IRewardHandler s_rewardHandler;
 
         // ------------------------------------------------------------------ events (survive re-initialization)
 
@@ -62,6 +65,10 @@ namespace TNGame.IAP
             s_manager?.Dispose();
             s_manager = null;
             s_whenReady.Clear();
+            s_validators.Clear();
+            s_entitlementProviders.Clear();
+            s_rewardHandler = null;
+            CustomStorage = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -110,7 +117,7 @@ namespace TNGame.IAP
                 return;
             }
 
-            Initialize(new IAPManager(config, store), onComplete, appUserId);
+            Initialize(new IAPManager(config, store, CustomStorage), onComplete, appUserId);
         }
 
         /// <summary>
@@ -123,6 +130,7 @@ namespace TNGame.IAP
             if (s_manager != null && s_manager != manager) s_manager.Dispose();
             s_manager = manager;
             Hook(manager);
+            ApplyRegistrations(manager);
             manager.Initialize((ok, error) =>
             {
                 if (ok)
@@ -295,13 +303,83 @@ namespace TNGame.IAP
             return s_manager != null && s_manager.Inventory.OwnsProduct(productId);
         }
 
-        // ------------------------------------------------------------------ validation (Xác minh)
+        // ------------------------------------------------------------------ own server (Server riêng)
+        // Register these in Awake (before auto-initialize runs) so purchases recovered at startup also go through them.
+        // (Đăng ký trong Awake, trước khi tự khởi tạo, để giao dịch được trao lại lúc khởi động cũng đi qua chúng.)
 
-        /// <summary>Add your own validator (e.g. backend check). (Thêm validator riêng, ví dụ kiểm tra từ server.)</summary>
+        /// <summary>
+        /// Storage used when GameIAP creates its manager, e.g. <c>new AsyncStorageAdapter(myCloud)</c>. Set before initialization.
+        /// (Lưu trữ dùng khi GameIAP tạo manager. Đặt trước khi khởi tạo.)
+        /// </summary>
+        public static IIAPStorage CustomStorage { get; set; }
+
+        /// <summary>
+        /// Add your own validator (e.g. backend check). Can be called before initialization.
+        /// (Thêm validator riêng, ví dụ kiểm tra từ server. Gọi được trước khi khởi tạo.)
+        /// </summary>
         public static void AddValidator(IPurchaseValidator validator)
         {
-            if (s_manager == null) throw new InvalidOperationException("Initialize GameIAP before adding validators.");
-            s_manager.Validation.AddValidator(validator);
+            if (validator == null) throw new ArgumentNullException(nameof(validator));
+            if (!s_validators.Contains(validator)) s_validators.Add(validator);
+            s_manager?.Validation.AddValidator(validator);
+        }
+
+        public static void RemoveValidator(IPurchaseValidator validator)
+        {
+            s_validators.Remove(validator);
+            s_manager?.Validation.RemoveValidator(validator);
+        }
+
+        /// <summary>
+        /// Route purchased rewards to your own economy. Can be called before initialization; pass null to use the built-in inventory.
+        /// (Chuyển phần thưởng sang hệ thống kinh tế riêng. Gọi được trước khi khởi tạo; truyền null để dùng kho có sẵn.)
+        /// </summary>
+        public static void SetRewardHandler(IRewardHandler handler)
+        {
+            s_rewardHandler = handler;
+            if (s_manager != null) s_manager.Inventory.RewardHandler = handler;
+        }
+
+        /// <summary>
+        /// Add an entitlement source such as your server (VIP from events, gifts...). Can be called before initialization.
+        /// (Thêm nguồn quyền lợi như server của bạn. Gọi được trước khi khởi tạo.)
+        /// </summary>
+        public static void AddEntitlementProvider(IEntitlementProvider provider)
+        {
+            if (provider == null) throw new ArgumentNullException(nameof(provider));
+            if (!s_entitlementProviders.Contains(provider)) s_entitlementProviders.Add(provider);
+            if (s_manager == null) return;
+            s_manager.AddEntitlementProvider(provider);
+            if (s_manager.IsInitialized) s_manager.RefreshExternalEntitlements(null);
+        }
+
+        public static void RemoveEntitlementProvider(IEntitlementProvider provider)
+        {
+            s_entitlementProviders.Remove(provider);
+            s_manager?.RemoveEntitlementProvider(provider);
+        }
+
+        /// <summary>Paid purchases not delivered yet (e.g. server was down). (Giao dịch đã trả tiền nhưng chưa trao.)</summary>
+        public static IReadOnlyList<PendingDelivery> PendingDeliveries =>
+            s_manager != null ? s_manager.Purchase.GetPendingDeliveries() : new PendingDelivery[0];
+
+        /// <summary>Try to deliver pending purchases again now. (Thử trao lại các giao dịch đang chờ.)</summary>
+        public static void RetryPendingDeliveries(Action<IReadOnlyList<PurchaseResult>> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(new PurchaseResult[0]);
+                return;
+            }
+
+            s_manager.Purchase.RetryPendingDeliveries(callback);
+        }
+
+        private static void ApplyRegistrations(IAPManager manager)
+        {
+            foreach (var v in s_validators) manager.Validation.AddValidator(v);
+            foreach (var p in s_entitlementProviders) manager.AddEntitlementProvider(p);
+            if (s_rewardHandler != null) manager.Inventory.RewardHandler = s_rewardHandler;
         }
 
         // ------------------------------------------------------------------ user

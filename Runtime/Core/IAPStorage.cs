@@ -72,5 +72,9 @@ namespace TNGame.IAP
         public const string Ledger = Prefix + "ledger";
         public const string Entitlements = Prefix + "entitlements";
         public const string MockState = Prefix + "mock.state";
+        public const string SyncDirty = Prefix + "sync.dirty";
+
+        /// <summary>Keys mirrored to remote storage (the mock state stays local). (Các key được đồng bộ lên lưu trữ từ xa.)</summary>
+        public static readonly string[] Synced = { Inventory, Ledger, Entitlements };
     }
 }

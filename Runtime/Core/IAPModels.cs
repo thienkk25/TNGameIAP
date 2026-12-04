@@ -116,12 +116,19 @@ namespace TNGame.IAP
 
         public IAPError Error { get; }
 
+        /// <summary>
+        /// True when your server granted the rewards (server-authoritative mode); the local inventory only mirrors
+        /// balances returned by the server. (Đúng khi server của bạn đã trao thưởng; kho local chỉ phản chiếu số dư server trả về.)
+        /// </summary>
+        public bool GrantedByServer { get; }
+
         public bool IsSuccess => Status == PurchaseStatus.Success;
         public bool IsCancelled => Status == PurchaseStatus.Cancelled;
 
         internal PurchaseResult(PurchaseStatus status, ProductDefinition product, string productId, string storeProductId,
-            string transactionId, IReadOnlyList<Reward> rewards, IAPError error, PurchaseSource source)
+            string transactionId, IReadOnlyList<Reward> rewards, IAPError error, PurchaseSource source, bool grantedByServer = false)
         {
+            GrantedByServer = grantedByServer;
             Status = status;
             Product = product;
             ProductId = product != null ? product.id : productId;
@@ -144,6 +151,34 @@ namespace TNGame.IAP
             if (GrantedRewards.Count > 0) s += " [" + string.Join(", ", GrantedRewards) + "]";
             if (Error != null) s += " (" + Error + ")";
             return s;
+        }
+    }
+
+    /// <summary>
+    /// A paid transaction the store knows about that has not been delivered on this device yet
+    /// (e.g. your server was down). (Giao dịch đã trả tiền mà store biết nhưng máy chưa trao, ví dụ server của bạn đang lỗi.)
+    /// </summary>
+    public sealed class PendingDelivery
+    {
+        public ProductDefinition Product { get; }
+        public string StoreProductId { get; }
+
+        /// <summary>Null for non-consumables (keyed by product). (Null với sản phẩm vĩnh viễn.)</summary>
+        public string TransactionId { get; }
+
+        public DateTime? PurchaseDateUtc { get; }
+
+        public PendingDelivery(ProductDefinition product, string storeProductId, string transactionId, DateTime? purchaseDateUtc)
+        {
+            Product = product;
+            StoreProductId = storeProductId;
+            TransactionId = transactionId;
+            PurchaseDateUtc = purchaseDateUtc;
+        }
+
+        public override string ToString()
+        {
+            return Product.id + (TransactionId != null ? " tx " + TransactionId : string.Empty);
         }
     }
 
@@ -404,6 +439,24 @@ namespace TNGame.IAP
         public string TransactionId { get; }
         public CustomerSnapshot Customer { get; }
         public IAPError Error { get; }
+
+        /// <summary>Purchase time reported by the store (UTC), if known. (Thời điểm mua do store báo.)</summary>
+        public DateTime? PurchaseDateUtc { get; private set; }
+
+        /// <summary>Google Play only: original purchase JSON (contains the purchase token). (Chỉ Google Play: JSON gốc, có purchase token.)</summary>
+        public string OriginalJson { get; private set; }
+
+        /// <summary>Google Play only: purchase signature. (Chỉ Google Play: chữ ký giao dịch.)</summary>
+        public string Signature { get; private set; }
+
+        /// <summary>Attach raw transaction details for server validation. (Gắn chi tiết giao dịch gốc để server xác minh.)</summary>
+        public StorePurchaseResult WithTransactionDetails(DateTime? purchaseDateUtc, string originalJson = null, string signature = null)
+        {
+            PurchaseDateUtc = purchaseDateUtc.HasValue ? EntitlementStatus.ToUtc(purchaseDateUtc.Value) : (DateTime?)null;
+            OriginalJson = originalJson;
+            Signature = signature;
+            return this;
+        }
 
         public StorePurchaseResult(PurchaseStatus status, string storeProductId, string transactionId, CustomerSnapshot customer, IAPError error)
         {

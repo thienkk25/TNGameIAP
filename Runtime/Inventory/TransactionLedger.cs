@@ -59,6 +59,30 @@ namespace TNGame.IAP
             Persist();
         }
 
+        /// <summary>Re-read from storage (after a cloud preload). (Đọc lại từ lưu trữ.)</summary>
+        public void Reload()
+        {
+            Load();
+        }
+
+        /// <summary>
+        /// Union of two ledgers (e.g. local + cloud) so a purchase delivered on any device is never delivered again.
+        /// (Hợp hai sổ giao dịch, ví dụ local + cloud, để giao dịch đã trao ở bất kỳ máy nào không bị trao lại.)
+        /// </summary>
+        public static string MergeJson(string a, string b)
+        {
+            var da = string.IsNullOrEmpty(a) ? null : JsonUtility.FromJson<Data>(a);
+            var db = string.IsNullOrEmpty(b) ? null : JsonUtility.FromJson<Data>(b);
+            if (da == null) return b;
+            if (db == null) return a;
+
+            var merged = new Data { createdTicks = Math.Min(da.createdTicks, db.createdTicks) };
+            var seen = new HashSet<string>();
+            foreach (var k in da.keys) if (seen.Add(k)) merged.keys.Add(k);
+            foreach (var k in db.keys) if (seen.Add(k)) merged.keys.Add(k);
+            return JsonUtility.ToJson(merged);
+        }
+
         public static string ForTransaction(string transactionId)
         {
             return "tx:" + transactionId;

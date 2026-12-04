@@ -13,8 +13,13 @@ namespace TNGame.IAP
         public string TransactionId { get; }
         public PurchaseSource Source { get; }
 
-        public RewardGrant(string itemId, long amount, ProductDefinition product, string transactionId, PurchaseSource source)
+        /// <summary>Granted by your server; the client did not add it locally. (Server đã trao; client không tự cộng.)</summary>
+        public bool GrantedByServer { get; }
+
+        public RewardGrant(string itemId, long amount, ProductDefinition product, string transactionId, PurchaseSource source,
+            bool grantedByServer = false)
         {
+            GrantedByServer = grantedByServer;
             ItemId = itemId;
             Amount = amount;
             Product = product;
@@ -25,7 +30,9 @@ namespace TNGame.IAP
 
     /// <summary>
     /// Plug your own economy in: when set, purchased rewards go to this handler instead of the built-in balances.
-    /// (Gắn hệ thống kinh tế riêng: khi đặt, thưởng mua được sẽ chuyển cho handler này thay vì kho có sẵn.)
+    /// Not called for rewards granted by your server (server-authoritative mode).
+    /// (Gắn hệ thống kinh tế riêng: khi đặt, thưởng mua được sẽ chuyển cho handler này thay vì kho có sẵn.
+    /// Không được gọi khi server đã trao thưởng.)
     /// </summary>
     public interface IRewardHandler
     {
@@ -122,6 +129,19 @@ namespace TNGame.IAP
         }
 
         /// <summary>
+        /// Overwrite local balances with authoritative values from your server (e.g. after login).
+        /// Items not in the dictionary are left unchanged.
+        /// (Ghi đè số dư local bằng số dư chuẩn từ server, ví dụ sau khi đăng nhập. Vật phẩm không có trong danh sách giữ nguyên.)
+        /// </summary>
+        public void ApplyServerBalances(IReadOnlyDictionary<string, long> balances)
+        {
+            if (balances == null || balances.Count == 0) return;
+            var changed = ApplyBalancesNoNotify(balances);
+            Persist();
+            foreach (var id in changed) SafeInvokeItemChanged(id, Get(id));
+        }
+
+        /// <summary>
         /// Debug only: wipes balances, owned products and the transaction ledger on this device.
         /// (Chỉ để debug: xoá số dư, sản phẩm sở hữu và sổ giao dịch trên máy.)
         /// </summary>
@@ -150,27 +170,39 @@ namespace TNGame.IAP
         }
 
         /// <summary>Delivers a validated purchase exactly once. (Trao giao dịch đã xác minh đúng một lần.)</summary>
-        internal IReadOnlyList<Reward> Deliver(ProductDefinition product, string transactionId, PurchaseSource source)
+        internal IReadOnlyList<Reward> Deliver(ProductDefinition product, string transactionId, PurchaseSource source, ValidationResult validation)
         {
             var key = LedgerKey(product, transactionId);
             if (_ledger.Contains(key)) return new Reward[0];
 
+            var byServer = validation.GrantedByServer;
             var granted = new List<Reward>();
-            if (product.type == ProductType.NonConsumable) _owned.Add(product.id);
-
-            if (product.rewards != null)
+            var rewardList = byServer && validation.ServerRewards != null ? validation.ServerRewards : product.rewards;
+            if (rewardList != null)
             {
-                foreach (var r in product.rewards)
+                foreach (var r in rewardList)
                 {
                     if (r == null || string.IsNullOrEmpty(r.itemId) || r.amount <= 0) continue;
                     granted.Add(new Reward(r.itemId, r.amount));
                 }
             }
 
-            var handler = RewardHandler;
-            if (handler == null)
+            if (product.type == ProductType.NonConsumable) _owned.Add(product.id);
+
+            var handler = byServer ? null : RewardHandler;
+            var changedItems = new List<string>();
+            if (byServer)
             {
-                foreach (var r in granted) _balances[r.itemId] = Get(r.itemId) + r.amount;
+                // The server already granted: only mirror its balances. (Server đã trao: chỉ chép số dư.)
+                if (validation.ServerBalances != null) changedItems.AddRange(ApplyBalancesNoNotify(validation.ServerBalances));
+            }
+            else if (handler == null)
+            {
+                foreach (var r in granted)
+                {
+                    _balances[r.itemId] = Get(r.itemId) + r.amount;
+                    if (!changedItems.Contains(r.itemId)) changedItems.Add(r.itemId);
+                }
             }
 
             // Ledger + balances are written together and flushed by a single Save(), so a crash can neither
@@ -178,9 +210,11 @@ namespace TNGame.IAP
             _ledger.Add(key, false);
             Persist();
 
+            foreach (var id in changedItems) SafeInvokeItemChanged(id, Get(id));
+
             foreach (var r in granted)
             {
-                var grant = new RewardGrant(r.itemId, r.amount, product, transactionId, source);
+                var grant = new RewardGrant(r.itemId, r.amount, product, transactionId, source, byServer);
                 if (handler != null)
                 {
                     try
@@ -191,10 +225,6 @@ namespace TNGame.IAP
                     {
                         IAPLog.Exception(e, "IRewardHandler.Grant");
                     }
-                }
-                else
-                {
-                    SafeInvokeItemChanged(r.itemId, Get(r.itemId));
                 }
 
                 try
@@ -207,11 +237,45 @@ namespace TNGame.IAP
                 }
             }
 
-            IAPLog.Info("Delivered " + product.id + " (" + source + ")" + (granted.Count > 0 ? ": " + string.Join(", ", granted) : string.Empty));
+            IAPLog.Info("Delivered " + product.id + " (" + source + (byServer ? ", granted by server" : string.Empty) + ")" +
+                        (granted.Count > 0 ? ": " + string.Join(", ", granted) : string.Empty));
             return granted;
         }
 
+        /// <summary>Reload everything from storage (after a cloud preload). (Tải lại từ lưu trữ, sau khi tải từ cloud.)</summary>
+        internal void Reload()
+        {
+            var before = new Dictionary<string, long>(_balances);
+            _balances.Clear();
+            _owned.Clear();
+            _ledger.Reload();
+            Load();
+
+            var ids = new HashSet<string>(before.Keys);
+            ids.UnionWith(_balances.Keys);
+            foreach (var id in ids)
+            {
+                before.TryGetValue(id, out var old);
+                if (old != Get(id)) SafeInvokeItemChanged(id, Get(id));
+            }
+        }
+
         // ------------------------------------------------------------------ persistence
+
+        private List<string> ApplyBalancesNoNotify(IReadOnlyDictionary<string, long> balances)
+        {
+            var changed = new List<string>();
+            foreach (var kv in balances)
+            {
+                if (string.IsNullOrEmpty(kv.Key)) continue;
+                var value = Math.Max(0, kv.Value);
+                if (_balances.TryGetValue(kv.Key, out var current) && current == value) continue;
+                _balances[kv.Key] = value;
+                changed.Add(kv.Key);
+            }
+
+            return changed;
+        }
 
         private void SetInternal(string itemId, long value, bool notify)
         {

@@ -21,6 +21,8 @@ namespace TNGame.IAP
     {
         private readonly List<Action<bool, IAPError>> _initCallbacks = new List<Action<bool, IAPError>>();
         private readonly Dictionary<string, ProductInfo> _products = new Dictionary<string, ProductInfo>();
+        private readonly List<IEntitlementProvider> _entitlementProviders = new List<IEntitlementProvider>();
+        private DateTime _lastResumeRetry = DateTime.MinValue;
         private string _pendingAppUserId;
 
         public IAPConfig Config { get; }
@@ -70,6 +72,7 @@ namespace TNGame.IAP
             Purchase = new PurchaseService(this);
 
             Store.CustomerUpdated += OnStoreCustomerUpdated;
+            if (config.retryOnAppResume) IAPRunner.Resumed += OnAppResumed;
         }
 
         // ------------------------------------------------------------------ initialization
@@ -93,7 +96,7 @@ namespace TNGame.IAP
 
             foreach (var problem in Config.Validate()) IAPLog.Warning("Config: " + problem);
 
-            Store.Initialize(new StoreContext(Config, Storage, Scheduler, _pendingAppUserId), error =>
+            PreloadStorage(() => Store.Initialize(new StoreContext(Config, Storage, Scheduler, _pendingAppUserId), error =>
             {
                 if (error != null)
                 {
@@ -108,14 +111,32 @@ namespace TNGame.IAP
                     else
                         Customer = customer;
 
-                    // Products failing (e.g. offline) must not block the game. (Lỗi tải giá không được chặn game.)
-                    RefreshProducts((ok, productError) =>
+                    // Server entitlements and products failing (e.g. offline) must not block the game.
+                    // (Lỗi tải quyền lợi server hoặc giá không được chặn game.)
+                    FetchExternalEntitlements(() => RefreshProducts((ok, productError) =>
                     {
                         State = IAPState.Ready;
                         if (Customer != null) ApplyCustomer(Customer, true);
                         FinishInit(null);
-                    });
+                    }));
                 });
+            }));
+        }
+
+        private void PreloadStorage(Action next)
+        {
+            if (!(Storage is IPreloadableStorage preloadable))
+            {
+                next();
+                return;
+            }
+
+            preloadable.Preload(error =>
+            {
+                if (error != null) IAPLog.Warning("Storage preload failed, continuing with local data: " + error);
+                Inventory.Reload();
+                Entitlements.Reload();
+                next();
             });
         }
 
@@ -201,8 +222,73 @@ namespace TNGame.IAP
             Store.GetCustomerInfo((customer, error) =>
             {
                 if (customer != null) ApplyCustomer(customer, true);
-                Invoke(callback, error == null, error);
+                FetchExternalEntitlements(() => Invoke(callback, error == null, error));
             });
+        }
+
+        // ------------------------------------------------------------------ server entitlements (quyền lợi từ server)
+
+        /// <summary>
+        /// Add an extra entitlement source such as your own server. It is fetched on initialize, on refresh and after log in/out.
+        /// (Thêm nguồn quyền lợi, ví dụ server của bạn. Được tải khi khởi tạo, khi làm mới và sau đăng nhập/đăng xuất.)
+        /// </summary>
+        public void AddEntitlementProvider(IEntitlementProvider provider)
+        {
+            if (provider == null) throw new ArgumentNullException(nameof(provider));
+            if (!_entitlementProviders.Contains(provider)) _entitlementProviders.Add(provider);
+        }
+
+        public void RemoveEntitlementProvider(IEntitlementProvider provider)
+        {
+            if (provider == null || !_entitlementProviders.Remove(provider)) return;
+            Entitlements.ClearExternal(provider.Name);
+        }
+
+        public IReadOnlyList<IEntitlementProvider> EntitlementProviders => _entitlementProviders;
+
+        /// <summary>Re-fetch entitlements from every provider. (Tải lại quyền lợi từ mọi provider.)</summary>
+        public void RefreshExternalEntitlements(Action callback)
+        {
+            FetchExternalEntitlements(callback);
+        }
+
+        private void FetchExternalEntitlements(Action done)
+        {
+            var providers = _entitlementProviders.ToArray();
+            FetchProvider(providers, 0, done);
+        }
+
+        private void FetchProvider(IEntitlementProvider[] providers, int index, Action done)
+        {
+            if (index >= providers.Length)
+            {
+                done?.Invoke();
+                return;
+            }
+
+            var provider = providers[index];
+            var finished = false;
+
+            void Next(IReadOnlyList<EntitlementStatus> list, IAPError error)
+            {
+                if (finished) return;
+                finished = true;
+                if (error != null) IAPLog.Warning("Entitlement provider '" + provider.Name + "' failed, keeping cached values: " + error);
+                else Entitlements.SetExternal(provider.Name, list);
+                FetchProvider(providers, index + 1, done);
+            }
+
+            Scheduler?.ScheduleTimeout(Config.validationTimeoutSeconds,
+                () => Next(null, new IAPError(IAPErrorCode.NetworkError, "Timed out after " + Config.validationTimeoutSeconds + "s.")));
+            try
+            {
+                provider.Fetch(AppUserId, Next);
+            }
+            catch (Exception e)
+            {
+                IAPLog.Exception(e, "IEntitlementProvider.Fetch");
+                Next(null, new IAPError(IAPErrorCode.Unknown, e.Message));
+            }
         }
 
         public void GetOfferings(Action<IReadOnlyList<OfferingInfo>, IAPError> callback)
@@ -250,7 +336,8 @@ namespace TNGame.IAP
             Store.LogIn(appUserId, (customer, error) =>
             {
                 if (customer != null) ApplyCustomer(customer, true);
-                Invoke(callback, error == null, error);
+                if (error == null && _entitlementProviders.Count > 0) Entitlements.ClearExternal();
+                FetchExternalEntitlements(() => Invoke(callback, error == null, error));
             });
         }
 
@@ -265,7 +352,8 @@ namespace TNGame.IAP
             Store.LogOut((customer, error) =>
             {
                 if (customer != null) ApplyCustomer(customer, false);
-                Invoke(callback, error == null, error);
+                if (error == null) Entitlements.ClearExternal();
+                FetchExternalEntitlements(() => Invoke(callback, error == null, error));
             });
         }
 
@@ -295,9 +383,21 @@ namespace TNGame.IAP
             ApplyCustomer(customer, true);
         }
 
+        private void OnAppResumed()
+        {
+            if (State != IAPState.Ready || Purchase.IsPurchasing) return;
+            var now = DateTime.UtcNow;
+            if (now - _lastResumeRetry < TimeSpan.FromSeconds(30)) return;
+            if (Purchase.GetPendingDeliveries().Count == 0) return;
+            _lastResumeRetry = now;
+            IAPLog.Info("App resumed with undelivered purchases, retrying. (App quay lại, thử trao lại giao dịch.)");
+            Purchase.RetryPendingDeliveries(null);
+        }
+
         /// <summary>Unhooks events (used when re-initializing GameIAP). (Gỡ sự kiện khi khởi tạo lại.)</summary>
         public void Dispose()
         {
+            IAPRunner.Resumed -= OnAppResumed;
             Store.CustomerUpdated -= OnStoreCustomerUpdated;
             State = IAPState.NotInitialized;
         }

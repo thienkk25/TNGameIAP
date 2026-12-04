@@ -214,8 +214,9 @@ namespace TNGame.IAP.RevenueCat
                 return new StorePurchaseResult(status, storeId, null, result.CustomerInfo != null ? Map(result.CustomerInfo) : null, error);
             }
 
-            var transactionId = result.StoreTransaction != null ? result.StoreTransaction.TransactionIdentifier : null;
-            return StorePurchaseResult.Success(storeId, transactionId, Map(result.CustomerInfo));
+            var tx = result.StoreTransaction;
+            var success = StorePurchaseResult.Success(storeId, tx != null ? tx.TransactionIdentifier : null, Map(result.CustomerInfo));
+            return tx != null ? success.WithTransactionDetails(tx.PurchaseDate, tx.OriginalJson, tx.Signature) : success;
         }
 
         // ------------------------------------------------------------------ customer

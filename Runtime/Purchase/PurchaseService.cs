@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace TNGame.IAP
 {
@@ -11,6 +12,18 @@ namespace TNGame.IAP
     /// </summary>
     public sealed class PurchaseService
     {
+        private sealed class DeliveryInput
+        {
+            public ProductDefinition Product;
+            public string StoreProductId;
+            public string TransactionId;
+            public CustomerSnapshot Customer;
+            public PurchaseSource Source;
+            public DateTime? PurchaseDateUtc;
+            public string OriginalJson;
+            public string Signature;
+        }
+
         private readonly IAPManager _manager;
         private readonly HashSet<string> _inFlight = new HashSet<string>();
 
@@ -122,8 +135,18 @@ namespace TNGame.IAP
                 return;
             }
 
-            Deliver(product, storeResult.StoreProductId, storeResult.TransactionId, storeResult.Customer, PurchaseSource.Purchase,
-                result => Finish(result, callback, true));
+            var input = new DeliveryInput
+            {
+                Product = product,
+                StoreProductId = storeResult.StoreProductId,
+                TransactionId = storeResult.TransactionId,
+                Customer = storeResult.Customer,
+                Source = PurchaseSource.Purchase,
+                PurchaseDateUtc = storeResult.PurchaseDateUtc,
+                OriginalJson = storeResult.OriginalJson,
+                Signature = storeResult.Signature
+            };
+            Deliver(input, result => Finish(result, callback, true));
         }
 
         // ------------------------------------------------------------------ restore
@@ -154,17 +177,51 @@ namespace TNGame.IAP
             });
         }
 
-        // ------------------------------------------------------------------ reconciliation
+        // ------------------------------------------------------------------ pending deliveries
 
         /// <summary>
-        /// Delivers what the store knows but this device has not delivered yet:
-        /// non-consumables (always) and consumables bought after this device started tracking (optional).
-        /// (Trao những gì store biết nhưng máy chưa trao: sản phẩm vĩnh viễn, và vật phẩm tiêu hao mua sau khi máy bắt đầu theo dõi.)
+        /// Paid transactions that are not delivered yet according to the last store data, e.g. because your server
+        /// rejected or timed out. Show them in UI ("1 purchase is waiting") if you like.
+        /// (Giao dịch đã trả tiền nhưng chưa được trao theo dữ liệu store gần nhất, ví dụ do server từ chối hoặc quá thời gian.)
         /// </summary>
-        internal void Reconcile(CustomerSnapshot customer, bool includeConsumables, PurchaseSource source, Action<List<PurchaseResult>> done)
+        public IReadOnlyList<PendingDelivery> GetPendingDeliveries()
         {
-            var results = new List<PurchaseResult>();
-            var work = new List<Action<Action>>();
+            var customer = _manager.Customer;
+            return customer == null ? new PendingDelivery[0] : CollectUndelivered(customer, true);
+        }
+
+        /// <summary>
+        /// Fetch fresh customer info and try to deliver every pending transaction again (e.g. after your server is back).
+        /// The callback receives one result per attempted transaction.
+        /// (Lấy CustomerInfo mới và thử trao lại mọi giao dịch đang chờ, ví dụ khi server hoạt động lại.)
+        /// </summary>
+        public void RetryPendingDeliveries(Action<IReadOnlyList<PurchaseResult>> callback)
+        {
+            if (!_manager.IsInitialized || IsPurchasing)
+            {
+                SafeCallback(callback, (IReadOnlyList<PurchaseResult>)new PurchaseResult[0]);
+                return;
+            }
+
+            _manager.Store.GetCustomerInfo((customer, error) =>
+            {
+                customer = customer ?? _manager.Customer;
+                if (customer == null)
+                {
+                    SafeCallback(callback, (IReadOnlyList<PurchaseResult>)new PurchaseResult[0]);
+                    return;
+                }
+
+                if (error == null) _manager.ApplyCustomer(customer, false);
+                Reconcile(customer, true, PurchaseSource.Recovered, results => SafeCallback(callback, (IReadOnlyList<PurchaseResult>)results));
+            });
+        }
+
+        // ------------------------------------------------------------------ reconciliation
+
+        private List<PendingDelivery> CollectUndelivered(CustomerSnapshot customer, bool includeConsumables)
+        {
+            var list = new List<PendingDelivery>();
             var config = _manager.Config;
             var inventory = _manager.Inventory;
 
@@ -172,12 +229,7 @@ namespace TNGame.IAP
             {
                 if (product == null || product.type != ProductType.NonConsumable) continue;
                 if (inventory.IsDelivered(product, null) || !customer.HasPurchased(product)) continue;
-                var p = product;
-                work.Add(next => Deliver(p, p.StoreProductId, null, customer, source, r =>
-                {
-                    results.Add(r);
-                    next();
-                }));
+                list.Add(new PendingDelivery(product, product.StoreProductId, null, null));
             }
 
             if (includeConsumables && config.recoverUnprocessedTransactions)
@@ -189,13 +241,40 @@ namespace TNGame.IAP
                     if (product == null || product.type != ProductType.Consumable) continue;
                     if (string.IsNullOrEmpty(tx.TransactionId) || tx.PurchaseDateUtc < since) continue;
                     if (inventory.IsDelivered(product, tx.TransactionId)) continue;
-                    var t = tx;
-                    work.Add(next => Deliver(product, t.StoreProductId, t.TransactionId, customer, PurchaseSource.Recovered, r =>
-                    {
-                        results.Add(r);
-                        next();
-                    }));
+                    list.Add(new PendingDelivery(product, tx.StoreProductId, tx.TransactionId, tx.PurchaseDateUtc));
                 }
+            }
+
+            return list;
+        }
+
+        /// <summary>
+        /// Delivers what the store knows but this device has not delivered yet:
+        /// non-consumables (always) and consumables bought after this device started tracking (optional).
+        /// (Trao những gì store biết nhưng máy chưa trao: sản phẩm vĩnh viễn, và vật phẩm tiêu hao mua sau khi máy bắt đầu theo dõi.)
+        /// </summary>
+        internal void Reconcile(CustomerSnapshot customer, bool includeConsumables, PurchaseSource source, Action<List<PurchaseResult>> done)
+        {
+            var results = new List<PurchaseResult>();
+            var work = new List<Action<Action>>();
+
+            foreach (var pending in CollectUndelivered(customer, includeConsumables))
+            {
+                var p = pending;
+                var input = new DeliveryInput
+                {
+                    Product = p.Product,
+                    StoreProductId = p.StoreProductId,
+                    TransactionId = p.TransactionId,
+                    Customer = customer,
+                    Source = p.Product.type == ProductType.Consumable ? PurchaseSource.Recovered : source,
+                    PurchaseDateUtc = p.PurchaseDateUtc
+                };
+                work.Add(next => Deliver(input, r =>
+                {
+                    results.Add(r);
+                    next();
+                }));
             }
 
             RunSequential(work, 0, () =>
@@ -211,37 +290,59 @@ namespace TNGame.IAP
 
         // ------------------------------------------------------------------ delivery pipeline
 
-        private void Deliver(ProductDefinition product, string storeProductId, string transactionId, CustomerSnapshot customer, PurchaseSource source,
-            Action<PurchaseResult> done)
+        private void Deliver(DeliveryInput input, Action<PurchaseResult> done)
         {
-            var key = InventoryService.LedgerKey(product, transactionId);
-            if (_manager.Inventory.IsDelivered(product, transactionId))
+            var product = input.Product;
+            var key = InventoryService.LedgerKey(product, input.TransactionId);
+            if (_manager.Inventory.IsDelivered(product, input.TransactionId))
             {
-                done(new PurchaseResult(PurchaseStatus.Success, product, product.id, storeProductId, transactionId, null, null, source));
+                done(new PurchaseResult(PurchaseStatus.Success, product, product.id, input.StoreProductId, input.TransactionId, null, null, input.Source));
                 return;
             }
 
             if (!_inFlight.Add(key))
             {
                 done(PurchaseResult.Fail(PurchaseStatus.PurchaseInProgress, product, product.id,
-                    new IAPError(IAPErrorCode.InProgress, "Transaction is already being processed."), storeProductId, transactionId, source));
+                    new IAPError(IAPErrorCode.InProgress, "Transaction is already being processed."), input.StoreProductId, input.TransactionId, input.Source));
                 return;
             }
 
-            var request = new ValidationRequest(product, storeProductId, transactionId, customer, _manager.AppUserId, source);
+            var request = BuildRequest(input);
             _manager.Validation.Validate(request, validation =>
             {
                 _inFlight.Remove(key);
                 if (!validation.IsValid)
                 {
                     done(PurchaseResult.Fail(PurchaseStatus.ValidationFailed, product, product.id,
-                        new IAPError(IAPErrorCode.ValidationFailed, validation.Reason), storeProductId, transactionId, source));
+                        new IAPError(IAPErrorCode.ValidationFailed, validation.Reason), input.StoreProductId, input.TransactionId, input.Source));
                     return;
                 }
 
-                var rewards = _manager.Inventory.Deliver(product, transactionId, source);
-                done(new PurchaseResult(PurchaseStatus.Success, product, product.id, storeProductId, transactionId, rewards, null, source));
+                var rewards = _manager.Inventory.Deliver(product, input.TransactionId, input.Source, validation);
+                done(new PurchaseResult(PurchaseStatus.Success, product, product.id, input.StoreProductId, input.TransactionId, rewards, null,
+                    input.Source, validation.GrantedByServer));
             });
+        }
+
+        private ValidationRequest BuildRequest(DeliveryInput input)
+        {
+            var request = new ValidationRequest(input.Product, input.StoreProductId, input.TransactionId, input.Customer, _manager.AppUserId, input.Source);
+            var tx = input.Customer?.FindTransaction(input.TransactionId);
+            request.PurchaseDateUtc = input.PurchaseDateUtc ?? tx?.PurchaseDateUtc;
+            request.OriginalJson = input.OriginalJson;
+            request.Signature = input.Signature;
+            request.StoreName = _manager.Store.Name;
+            request.Platform = IAPPlatform.Current(_manager.Config);
+
+            var info = _manager.GetProductInfo(input.Product.id);
+            if (info != null)
+            {
+                request.Price = info.Price;
+                request.CurrencyCode = info.CurrencyCode;
+                request.PriceString = info.PriceString;
+            }
+
+            return request;
         }
 
         private bool IsAlreadyOwned(ProductDefinition product)
@@ -252,8 +353,8 @@ namespace TNGame.IAP
                     return _manager.Inventory.OwnsProduct(product.id);
                 case ProductType.Subscription:
                     if (!product.HasEntitlement) return false;
-                    var e = _manager.Entitlements.Get(product.entitlementId);
-                    return e != null && _manager.Entitlements.IsActive(product.entitlementId) && product.MatchesStoreId(e.ProductId);
+                    var e = _manager.Entitlements.GetFromSource(EntitlementService.StoreSource, product.entitlementId);
+                    return e != null && e.IsActiveAt(_manager.Entitlements.Now) && product.MatchesStoreId(e.ProductId);
                 default:
                     return false;
             }
@@ -298,6 +399,26 @@ namespace TNGame.IAP
         private static void SafeCallback<T>(Action<T> callback, T arg)
         {
             SafeInvoke(callback, arg, "user");
+        }
+    }
+
+    /// <summary>Platform name sent to your server. (Tên nền tảng gửi cho server.)</summary>
+    public static class IAPPlatform
+    {
+        public static string Current(IAPConfig config)
+        {
+            if (Application.isEditor) return "editor";
+            switch (Application.platform)
+            {
+                case RuntimePlatform.IPhonePlayer:
+                    return "ios";
+                case RuntimePlatform.Android:
+                    return config != null && config.useAmazon ? "amazon" : "android";
+                case RuntimePlatform.OSXPlayer:
+                    return "macos";
+                default:
+                    return Application.platform.ToString().ToLowerInvariant();
+            }
         }
     }
 }

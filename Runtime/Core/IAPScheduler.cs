@@ -78,6 +78,22 @@ namespace TNGame.IAP
             }
         }
 
+        /// <summary>Raised when the app returns to the foreground. (Khi app quay lại foreground.)</summary>
+        public static event Action Resumed;
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) return;
+            try
+            {
+                Resumed?.Invoke();
+            }
+            catch (Exception e)
+            {
+                IAPLog.Exception(e, "Resumed");
+            }
+        }
+
         private void OnDestroy()
         {
             if (s_instance == this) s_instance = null;

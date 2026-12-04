@@ -111,7 +111,8 @@ namespace TNGame.IAP
                 }
 
                 var tx = RecordPurchase(product, storeId);
-                done(StorePurchaseResult.Success(storeId, tx.transactionId, BuildSnapshot()));
+                done(StorePurchaseResult.Success(storeId, tx.transactionId, BuildSnapshot())
+                    .WithTransactionDetails(new DateTime(tx.purchaseTicks, DateTimeKind.Utc)));
             });
         }
 

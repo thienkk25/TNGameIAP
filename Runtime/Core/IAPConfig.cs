@@ -93,6 +93,13 @@ namespace TNGame.IAP
         [Tooltip("Grant consumables that were paid but never delivered (e.g. app crashed). (Trao lại vật phẩm đã trả tiền nhưng chưa được trao, ví dụ do crash.)")]
         public bool recoverUnprocessedTransactions = true;
 
+        [Header("Own server (Server riêng)")]
+        [Tooltip("Rewards are granted by YOUR server. A validator must return ValidationResult.GrantedOnServer(...); the client never adds rewards itself. (Server CỦA BẠN trao thưởng; client không tự cộng.)")]
+        public bool serverAuthoritative;
+
+        [Tooltip("When the app returns to the foreground, retry purchases that are paid but not delivered (e.g. server was down). (Khi app quay lại, thử trao lại giao dịch chưa trao.)")]
+        public bool retryOnAppResume = true;
+
         [Header("Mock store (Store giả lập)")]
         public MockSettings mock = new MockSettings();
 
@@ -258,6 +265,13 @@ namespace TNGame.IAP
         public IAPConfig WithVipEntitlement(string entitlementId)
         {
             vipEntitlementId = entitlementId;
+            return this;
+        }
+
+        /// <summary>Rewards are granted by your server (see ValidationResult.GrantedOnServer). (Server của bạn trao thưởng.)</summary>
+        public IAPConfig WithServerAuthoritative(bool enabled = true)
+        {
+            serverAuthoritative = enabled;
             return this;
         }
 
