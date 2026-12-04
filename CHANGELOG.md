@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. (Mọi thay đổi đáng chú ý của package được ghi tại đây.)
 
+## [1.1.0] - 2026-12-04
+
+### Added (Thêm mới)
+- **Server-authoritative rewards**: `ValidationResult.GrantedOnServer(rewards, balances)`, `IAPConfig.serverAuthoritative`, `InventoryService.ApplyServerBalances`, `PurchaseResult.GrantedByServer`. (Server trao thưởng, client chỉ chép số dư.)
+- **Richer `ValidationRequest`**: purchase date, price, currency, platform, store name, Google `OriginalJson` / `Signature`. (Thêm dữ liệu gửi cho server.)
+- **Async / cloud storage**: `IAsyncIAPStorage`, `AsyncStorageAdapter` (offline cache, preload + merge, ledger union, push retry), `IPreloadableStorage`, `GameIAP.CustomStorage`. (Lưu trữ backend / cloud save bất đồng bộ.)
+- **Server entitlements**: `IEntitlementProvider`, `GameIAP.AddEntitlementProvider`, `EntitlementService.SetExternal / ClearExternal / GetFromSource`, merged with RevenueCat and cached offline. (Quyền lợi do server cấp, gộp với RevenueCat.)
+- **Pending deliveries**: `GameIAP.PendingDeliveries`, `GameIAP.RetryPendingDeliveries`, automatic retry on app resume (`IAPConfig.retryOnAppResume`). (Giao dịch chờ trao và thử lại.)
+- `GameIAP.AddValidator`, `SetRewardHandler`, `AddEntitlementProvider` work **before** initialization, so purchases recovered at startup go through them. (Đăng ký được trước khi khởi tạo.)
+- Samples: `ServerEntitlementProvider`, `CloudStorageExample`; `CustomServerValidator` now sends auth / idempotency headers and supports server grants. (Sample mới.)
+
+### Changed (Thay đổi)
+- `EconomyBridge` sample registers in `Awake` via `GameIAP.SetRewardHandler`. (Sample đăng ký trong Awake.)
+- README section 12 rewritten as "Using your own server". (Viết lại mục 12 của README.)
+
 ## [1.0.0] - 2026-12-04
 
 ### Added (Thêm mới)

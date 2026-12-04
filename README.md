@@ -31,7 +31,7 @@ long gems = GameIAP.GetItem("gem");
 9. [How a purchase flows (Luồng xử lý một giao dịch)](#9-how-a-purchase-flows-luồng-xử-lý-một-giao-dịch)
 10. [Testing (Kiểm thử)](#10-testing-kiểm-thử)
 11. [API reference (Tham chiếu API)](#11-api-reference-tham-chiếu-api)
-12. [Advanced (Nâng cao)](#12-advanced-nâng-cao)
+12. [Using your own server (Dùng server riêng)](#12-using-your-own-server-dùng-server-riêng)
 13. [Troubleshooting / FAQ (Xử lý sự cố / Hỏi đáp)](#13-troubleshooting--faq-xử-lý-sự-cố--hỏi-đáp)
 14. [Package layout (Cấu trúc package)](#14-package-layout-cấu-trúc-package)
 15. [License (Giấy phép)](#15-license-giấy-phép)
@@ -87,7 +87,8 @@ RevenueCat handles store communication, receipt validation and entitlement state
 - **Recovery**: consumables that were paid but not delivered (crash, approved pending payment) are granted on the next sync. *(Trao lại giao dịch bị sót.)*
 - **Offline VIP**: the last entitlement state is cached and expiry is checked locally. *(VIP offline: cache trạng thái và kiểm tra hết hạn tại máy.)*
 - **Mock store in the Editor**: test success, cancel, failure, pending, network error and subscription expiry without a device. *(Store giả lập trong Editor để test mọi tình huống mà không cần thiết bị.)*
-- **Pluggable**: custom validators, custom reward handler (your own wallet), custom storage (cloud save), custom store provider. *(Mở rộng được: validator, handler thưởng, lưu trữ, store provider tuỳ chỉnh.)*
+- **Own-server ready**: server validation with rich purchase data, server-authoritative rewards, async backend / cloud-save storage, server-granted entitlements, pending-delivery retry. *(Sẵn sàng cho server riêng: xác minh server với dữ liệu giao dịch đầy đủ, server trao thưởng, lưu trữ backend / cloud save bất đồng bộ, quyền lợi do server cấp, thử lại giao dịch chờ trao.)*
+- **Pluggable**: custom validators, custom reward handler (your own wallet), custom storage, custom store provider. *(Mở rộng được: validator, handler thưởng, lưu trữ, store provider tuỳ chỉnh.)*
 - **No-code components**: `IAPBuyButton`, `IAPRestoreButton`, `IAPEntitlementGate`. *(Component kéo-thả không cần code.)*
 - **Typo-safe ids**: generate `IAPIds.cs` constants from the config. *(Sinh hằng số id để tránh gõ sai.)*
 - **No hard dependency**: compiles without RevenueCat. The adapter turns on automatically once the SDK is installed. *(Không phụ thuộc cứng: chưa có RevenueCat vẫn biên dịch, cài SDK là adapter tự bật.)*
@@ -235,7 +236,7 @@ There are two kinds of credentials. Only the **public SDK keys** go into Unity.
 | RevenueCat public SDK key for iOS *(khoá public iOS)* | `appl_xxxxxxxx` | `IAPConfig ▸ Apple Api Key` |
 | RevenueCat public SDK key for Google Play *(khoá public Google Play)* | `goog_xxxxxxxx` | `IAPConfig ▸ Google Api Key` |
 | RevenueCat public SDK key for Amazon *(khoá public Amazon)* | `amzn_xxxxxxxx` | `IAPConfig ▸ Amazon Api Key` + tick `Use Amazon` |
-| RevenueCat **secret** key *(khoá **secret**)* | `sk_xxxxxxxx` | **Never in the game.** Only on your own server (REST API, see 12.3). *(**Không bao giờ để trong game.** Chỉ để trên server của bạn.)* |
+| RevenueCat **secret** key *(khoá **secret**)* | `sk_xxxxxxxx` | **Never in the game.** Only on your own server (REST API, see 12.2). *(**Không bao giờ để trong game.** Chỉ để trên server của bạn.)* |
 | App Store Connect In-App Purchase key (`.p8`), shared secret *(khoá IAP của App Store Connect)* | file / text | RevenueCat dashboard ▸ your iOS app. **Not in Unity.** *(Dashboard RevenueCat ▸ app iOS. **Không để trong Unity.**)* |
 | Google Play service account (`.json`) *(tài khoản dịch vụ Google Play)* | JSON file | RevenueCat dashboard ▸ your Android app. **Not in Unity.** *(Dashboard RevenueCat ▸ app Android. **Không để trong Unity.**)* |
 
@@ -327,6 +328,8 @@ GameIAP.Initialize(config);
 | `rejectFailedVerification` | on | Do not deliver when verification **failed**. *(Không trao khi xác minh thất bại.)* |
 | `validationTimeoutSeconds` | 15 | Max wait for each custom validator. *(Thời gian chờ tối đa cho mỗi validator tuỳ chỉnh.)* |
 | `recoverUnprocessedTransactions` | on | Grant consumables that were paid but not delivered. *(Trao lại vật phẩm đã trả tiền nhưng chưa trao.)* |
+| `serverAuthoritative` | off | Rewards are granted by your server; a validator must return `GrantedOnServer` (12.3). *(Server của bạn trao thưởng.)* |
+| `retryOnAppResume` | on | Retry pending deliveries when the app returns to the foreground (12.6). *(Thử trao lại khi app quay lại.)* |
 | `mock.outcome` | Success | Result of Mock purchases: Success / Cancelled / Failed / Pending / NetworkError. *(Kết quả mua giả lập.)* |
 | `mock.responseDelaySeconds` | 0.5 | Fake latency. *(Độ trễ giả lập.)* |
 | `mock.subscriptionDurationMinutes` | 43200 (30 days) | Mock subscription length. *(Thời hạn gói đăng ký giả lập.)* |
@@ -461,8 +464,8 @@ GameIAP.AddItem("gem", 10);                       // daily reward, quest… (th�
 bool noAds = GameIAP.OwnsProduct("remove_ads");   // non-consumable delivered (đã sở hữu sản phẩm vĩnh viễn)
 ```
 
-Inventory is stored in `PlayerPrefs` by default. For cloud save, see [12.2](#122-custom-storage-lưu-trữ-tuỳ-chỉnh); to use your own wallet instead, see [12.1](#121-use-your-own-economy-dùng-hệ-thống-kinh-tế-riêng).
-*(Kho đồ mặc định lưu bằng `PlayerPrefs`. Muốn lưu cloud xem 12.2; muốn dùng ví riêng xem 12.1.)*
+Inventory is stored in `PlayerPrefs` by default. For a backend / cloud save, see [12.4](#124-backend--cloud-save-storage-lưu-trữ-lên-backend--cloud-save); for a server-owned wallet, see [12.3](#123-server-authoritative-economy-kinh-tế-do-server-quản-lý); to use your own local wallet, see [12.7](#127-use-your-own-economy-without-a-server-dùng-ví-riêng-không-cần-server).
+*(Kho đồ mặc định lưu bằng `PlayerPrefs`. Lưu lên backend / cloud xem 12.4; ví do server quản lý xem 12.3; dùng ví local riêng xem 12.7.)*
 
 ### 8.8 Restore purchases (Khôi phục giao dịch)
 
@@ -613,8 +616,8 @@ mock.ClearPurchases();
 
 ### 10.3 Unit tests (Kiểm thử đơn vị)
 
-The package ships Edit Mode tests covering buy, cancel, pending, ownership, subscription expiry, validation, recovery, restore, persistence, offline cache and offerings. To run them, add the package to `testables` in `Packages/manifest.json` and open `Window ▸ General ▸ Test Runner`.
-*(Package có sẵn test Edit Mode. Để chạy, thêm package vào `testables` rồi mở Test Runner.)*
+The package ships Edit Mode tests covering buy, cancel, pending, ownership, subscription expiry, validation, recovery, restore, persistence, offline cache, offerings and the own-server features (server grants, async storage, server entitlements, retry). To run them, add the package to `testables` in `Packages/manifest.json` and open `Window ▸ General ▸ Test Runner`.
+*(Package có sẵn test Edit Mode, gồm cả các tính năng server riêng. Để chạy, thêm package vào `testables` rồi mở Test Runner.)*
 
 ```json
 "testables": ["com.tngame.iap"]
@@ -638,7 +641,11 @@ The package ships Edit Mode tests covering buy, cancel, pending, ownership, subs
 | `GetProduct(id)`, `Products`, `GetPrice(id, fallback)` | Localized product info. *(Thông tin sản phẩm.)* |
 | `IsVip`, `HasEntitlement(id)`, `GetEntitlement(id)`, `RefreshEntitlements(cb)` | Entitlements. *(Quyền lợi.)* |
 | `GetItem`, `HasItem`, `AddItem`, `TrySpendItem`, `OwnsProduct` | Inventory. *(Kho đồ.)* |
-| `AddValidator(IPurchaseValidator)` | Extra validation. *(Xác minh bổ sung.)* |
+| `AddValidator`, `RemoveValidator` | Extra validation, callable before init. *(Xác minh bổ sung, gọi được trước khi khởi tạo.)* |
+| `SetRewardHandler(IRewardHandler)` | Route rewards to your economy, callable before init. *(Chuyển thưởng sang kinh tế riêng.)* |
+| `AddEntitlementProvider`, `RemoveEntitlementProvider` | Entitlements from your server. *(Quyền lợi từ server.)* |
+| `CustomStorage` | Storage used when GameIAP creates its manager. *(Lưu trữ tuỳ chỉnh.)* |
+| `PendingDeliveries`, `RetryPendingDeliveries(cb)` | Paid but not delivered purchases. *(Giao dịch đã trả tiền nhưng chưa trao.)* |
 | `LogIn(userId, cb)`, `LogOut(cb)` | Identity. *(Định danh.)* |
 | Events: `Initialized`, `InitializeFailed`, `PurchaseCompleted`, `InventoryChanged`, `EntitlementsChanged`, `ProductsUpdated` | Global events (kept across re-init). *(Sự kiện toàn cục.)* |
 
@@ -646,23 +653,230 @@ The package ships Edit Mode tests covering buy, cancel, pending, ownership, subs
 
 | Service | Members |
 |---|---|
-| `PurchaseService` | `Buy`, `BuyPackage`, `Restore`, `IsPurchasing`, events `PurchaseStarted`, `PurchaseCompleted` |
+| `PurchaseService` | `Buy`, `BuyPackage`, `Restore`, `IsPurchasing`, `GetPendingDeliveries`, `RetryPendingDeliveries`, events `PurchaseStarted`, `PurchaseCompleted` |
 | `ValidationService` | `AddValidator`, `RemoveValidator`, `ClearValidators`, `UseBuiltInValidator` |
-| `InventoryService` | `Get`, `Has`, `Add`, `TrySpend`, `Set`, `All`, `OwnsProduct`, `RewardHandler`, `ResetLocalData`, events `ItemChanged`, `RewardGranted` |
-| `EntitlementService` | `IsActive`, `IsVip`, `Get`, `All`, `Active`, `LastSyncUtc`, `IsFromCache`, `CheckExpirations`, `ClearCache`, events `Changed`, `EntitlementChanged` |
+| `InventoryService` | `Get`, `Has`, `Add`, `TrySpend`, `Set`, `All`, `OwnsProduct`, `ApplyServerBalances`, `RewardHandler`, `ResetLocalData`, events `ItemChanged`, `RewardGranted` |
+| `EntitlementService` | `IsActive`, `IsVip`, `Get`, `GetFromSource`, `All`, `Active`, `SetExternal`, `ClearExternal`, `ExternalSources`, `LastSyncUtc`, `IsFromCache`, `CheckExpirations`, `ClearCache`, events `Changed`, `EntitlementChanged` |
 
 ### Main types (Kiểu dữ liệu chính)
 
-`PurchaseResult` (`Status`, `Source`, `Product`, `ProductId`, `StoreProductId`, `TransactionId`, `GrantedRewards`, `Error`, `IsSuccess`, `IsCancelled`) · `RestoreResult` · `ProductInfo` · `EntitlementStatus` · `OfferingInfo` / `PackageInfo` · `IAPError` (`Code`, `Message`, `NativeCode`, `NativeMessage`) · `CustomerSnapshot`.
+`PurchaseResult` (`Status`, `Source`, `Product`, `ProductId`, `StoreProductId`, `TransactionId`, `GrantedRewards`, `GrantedByServer`, `Error`, `IsSuccess`, `IsCancelled`) · `ValidationRequest` / `ValidationResult` (`Valid`, `Invalid`, `GrantedOnServer`) · `PendingDelivery` · `IAsyncIAPStorage` / `AsyncStorageAdapter` · `IEntitlementProvider` · `RestoreResult` · `ProductInfo` · `EntitlementStatus` · `OfferingInfo` / `PackageInfo` · `IAPError` (`Code`, `Message`, `NativeCode`, `NativeMessage`) · `CustomerSnapshot`.
 
 ---
 
-## 12. Advanced (Nâng cao)
+## 12. Using your own server (Dùng server riêng)
 
-### 12.1 Use your own economy (Dùng hệ thống kinh tế riêng)
+Everything works without a backend. If you have one, TNGame IAP plugs into it at five points. All of them are optional and can be combined.
+*(Mọi thứ chạy được mà không cần backend. Nếu bạn có server, TNGame IAP gắn vào ở năm điểm. Tất cả đều tuỳ chọn và kết hợp được.)*
 
-If your game already has a wallet / save system, route rewards there. The built-in balances are then left untouched, but the exactly-once ledger still applies.
-*(Nếu game đã có ví / hệ thống save, chuyển thưởng vào đó. Kho có sẵn sẽ không bị đụng tới, nhưng sổ trao đúng một lần vẫn hoạt động.)*
+| # | Need (Nhu cầu) | API |
+|---|---|---|
+| 12.2 | Server checks every purchase before delivery *(Server kiểm tra mọi giao dịch trước khi trao)* | `IPurchaseValidator`, `GameIAP.AddValidator` |
+| 12.3 | Server grants the rewards (server-authoritative economy) *(Server trao thưởng, kinh tế do server quản lý)* | `ValidationResult.GrantedOnServer`, `serverAuthoritative`, `Inventory.ApplyServerBalances` |
+| 12.4 | Save inventory / ledger to your backend or cloud save *(Lưu kho đồ / sổ giao dịch lên backend hoặc cloud save)* | `IAsyncIAPStorage`, `AsyncStorageAdapter`, `GameIAP.CustomStorage` |
+| 12.5 | Server grants VIP / entitlements outside the store *(Server cấp VIP / quyền lợi ngoài store)* | `IEntitlementProvider`, `Entitlements.SetExternal` |
+| 12.6 | Retry purchases the server could not process *(Thử lại giao dịch server chưa xử lý được)* | `GameIAP.PendingDeliveries`, `GameIAP.RetryPendingDeliveries`, `retryOnAppResume` |
+
+### 12.1 Register in `Awake` (Đăng ký trong `Awake`)
+
+GameIAP initializes automatically right after the first scene's `Awake`, and purchases that were paid but not delivered are processed **during** initialization. Register your validators, reward handler, entitlement providers and storage in `Awake`, so these startup purchases go through them too.
+*(GameIAP tự khởi tạo ngay sau `Awake` của scene đầu tiên, và các giao dịch đã trả tiền nhưng chưa trao được xử lý **trong lúc** khởi tạo. Hãy đăng ký validator, reward handler, entitlement provider và storage trong `Awake`, để các giao dịch lúc khởi động cũng đi qua chúng.)*
+
+```csharp
+public class ServerSetup : MonoBehaviour
+{
+    void Awake()   // not Start, not WhenReady (không dùng Start hay WhenReady)
+    {
+        GameIAP.CustomStorage = new AsyncStorageAdapter(new MyCloudSave());                       // 12.4
+        GameIAP.AddValidator(new CustomServerValidator(ApiUrl + "/iap/verify", () => Auth.Token));  // 12.2 / 12.3
+        GameIAP.AddEntitlementProvider(new ServerEntitlementProvider(ApiUrl + "/entitlements", () => Auth.Token)); // 12.5
+        GameIAP.SetRewardHandler(new MyEconomy());                                                  // 12.7
+    }
+}
+```
+
+If the player must sign in to your backend first, turn off `Auto Initialize` and call `GameIAP.Initialize(config, ok => {}, appUserId: myUserId)` after login. Then the RevenueCat user id equals your user id, which makes server checks simple.
+*(Nếu người chơi phải đăng nhập backend trước, tắt `Auto Initialize` rồi gọi `GameIAP.Initialize(..., appUserId: myUserId)` sau khi đăng nhập. Khi đó id người dùng RevenueCat trùng id của bạn, server kiểm tra dễ hơn.)*
+
+### 12.2 Server-side validation (Xác minh phía server)
+
+RevenueCat already validates every receipt with Apple/Google. Your server can add its own check: it calls the RevenueCat REST API with the **secret** key (`GET /v1/subscribers/{app_user_id}`) and confirms that the transaction belongs to that player. A complete client is in `Samples~/QuickStart/CustomServerValidator.cs` (auth header, idempotency header, timeout).
+*(RevenueCat đã xác minh mọi hoá đơn với Apple/Google. Server của bạn có thể kiểm tra thêm: gọi RevenueCat REST API bằng khoá **secret** và xác nhận giao dịch thuộc người chơi đó. Client đầy đủ trong sample, có header xác thực, header idempotency và timeout.)*
+
+```csharp
+public class MyValidator : IPurchaseValidator
+{
+    public string Name => "MyServer";
+
+    public void Validate(ValidationRequest req, Action<ValidationResult> done)
+    {
+        MyApi.Verify(req.AppUserId, req.TransactionId, req.Product.id,
+            ok    => done(ok ? ValidationResult.Valid() : ValidationResult.Invalid("rejected")),
+            error => done(ValidationResult.Invalid("server down: " + error)));   // retried later (thử lại sau)
+    }
+}
+```
+
+**Data sent to your server** — `ValidationRequest` *(Dữ liệu gửi cho server)*:
+
+| Property | Description (Mô tả) |
+|---|---|
+| `TransactionId` | Store transaction id. **Use it as the idempotency key.** *(Dùng làm khoá idempotency.)* |
+| `AppUserId` | RevenueCat user id (your id after `LogIn`). *(Id người dùng RevenueCat.)* |
+| `Product`, `StoreProductId` | Game product and store product id. *(Sản phẩm game và id store.)* |
+| `Source` | `Purchase`, `Restore` or `Recovered` (retry). *(Nguồn: mua, khôi phục, trao lại.)* |
+| `PurchaseDateUtc` | Purchase time from the store. *(Thời điểm mua.)* |
+| `Price`, `CurrencyCode`, `PriceString` | Localized price (for analytics / fraud rules). *(Giá đã bản địa hoá, cho thống kê / chống gian lận.)* |
+| `Platform` | `ios`, `android`, `amazon`, `editor`… |
+| `StoreName` | `RevenueCat`, `Mock` or your provider. *(Tên store provider.)* |
+| `OriginalJson`, `Signature` | Google Play only: raw purchase JSON (with purchase token) and signature, for direct Google API checks. *(Chỉ Google Play: JSON gốc có purchase token và chữ ký.)* |
+| `Customer` | Full `CustomerSnapshot` returned by RevenueCat. *(CustomerInfo đầy đủ.)* |
+
+**Rules for validators** *(Quy tắc cho validator)*
+
+- Call `done` exactly once, on the main thread (`UnityWebRequest` callbacks already are). *(Gọi `done` đúng một lần, trên main thread.)*
+- Validators run in order after the built-in check, each with `validationTimeoutSeconds` (default 15 s). *(Chạy theo thứ tự sau kiểm tra có sẵn, mỗi cái có timeout.)*
+- `Invalid` or a timeout means **nothing is delivered now**. The transaction stays pending and is retried (12.6), so a server outage never loses a purchase. *(`Invalid` hoặc timeout thì **chưa trao**; giao dịch được thử lại nên server lỗi cũng không mất giao dịch.)*
+- **Your endpoint must be idempotent per `TransactionId`.** A retry (after a timeout, crash or lost response) must answer "valid" again **without** granting a second time. *(**Endpoint phải idempotent theo `TransactionId`.** Lần thử lại phải trả "valid" mà **không** trao lần hai.)*
+
+Server pseudo-code *(Mã giả phía server)*:
+
+```js
+// POST /iap/verify   (Authorization: Bearer <player token>, Idempotency-Key: <transactionId>)
+const player = auth(req);                                       // who is calling (ai đang gọi)
+const done = await db.findGrant(req.body.transactionId);
+if (done) return res.json({ valid: true, grantedByServer: true, balances: await wallet(player) });   // idempotent
+
+const rc = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(player.id)}`,
+  { headers: { Authorization: `Bearer ${RC_SECRET_KEY}` } }).then(r => r.json());
+const tx = Object.values(rc.subscriber.non_subscriptions).flat()
+  .find(t => t.store_transaction_id === req.body.transactionId);
+if (!tx) return res.json({ valid: false, reason: "unknown transaction" });
+
+await db.grantOnce(req.body.transactionId, player, rewardsFor(req.body.productId)); // unique index on transactionId
+res.json({ valid: true, grantedByServer: true,
+           rewards: rewardsFor(req.body.productId), balances: await wallet(player) });
+```
+
+> For subscriptions, check `rc.subscriber.entitlements` / `subscriptions` instead of `non_subscriptions`. *(Với gói đăng ký, kiểm tra `entitlements` / `subscriptions`.)*
+
+### 12.3 Server-authoritative economy (Kinh tế do server quản lý)
+
+When the server owns the wallet, the client must not add rewards itself. *(Khi server giữ ví, client không được tự cộng thưởng.)*
+
+1. Tick **`Server Authoritative`** in the config (or `IAPConfig.WithServerAuthoritative()`). *(Tick `Server Authoritative` trong config.)*
+2. In your validator, after the server has granted, return: *(Trong validator, sau khi server đã trao, trả về:)*
+
+```csharp
+done(ValidationResult.GrantedOnServer(
+    rewards:  new[] { new Reward("gem", 100) },                    // what was granted, for UI (đã trao gì, để hiện UI)
+    balances: new Dictionary<string, long> { { "gem", 1300 } }));  // new authoritative balances (số dư chuẩn mới)
+```
+
+What happens then *(Điều xảy ra sau đó)*:
+
+- The local inventory **does not add** rewards. It only copies `balances`, so `GameIAP.GetItem("gem")` shows the server value. *(Kho local **không cộng** thưởng, chỉ chép `balances`.)*
+- `PurchaseResult.GrantedByServer` is `true` and `GrantedRewards` lists the server rewards. *(Kết quả có `GrantedByServer = true`.)*
+- `IRewardHandler` is **not** called. Listen to `GameIAP.PurchaseCompleted` / `Inventory.RewardGranted` (with `GrantedByServer = true`) to refresh UI. *(Handler **không** được gọi; nghe sự kiện để cập nhật UI.)*
+- The ledger still records the transaction, so it is never sent again. *(Sổ giao dịch vẫn ghi nhận nên không gửi lại.)*
+- With `Server Authoritative` on, if no validator returns `GrantedOnServer`, the purchase becomes `ValidationFailed` and nothing is granted locally. This protects you from a misconfigured build. *(Bật `Server Authoritative` mà không validator nào trả `GrantedOnServer` thì giao dịch thành `ValidationFailed`, không trao gì local.)*
+
+Sync balances at other times, e.g. after login: *(Đồng bộ số dư lúc khác, ví dụ sau đăng nhập:)*
+
+```csharp
+GameIAP.Inventory.ApplyServerBalances(new Dictionary<string, long> { { "gem", 1300 }, { "coin", 50 } });
+```
+
+### 12.4 Backend / cloud save storage (Lưu trữ lên backend / cloud save)
+
+Implement `IAsyncIAPStorage` for any async backend (REST, Firebase, PlayFab, Unity Cloud Save…) and wrap it in `AsyncStorageAdapter`. Full example: `Samples~/QuickStart/CloudStorageExample.cs`.
+*(Cài `IAsyncIAPStorage` cho backend bất đồng bộ bất kỳ rồi bọc bằng `AsyncStorageAdapter`.)*
+
+```csharp
+public class MyCloudSave : IAsyncIAPStorage
+{
+    public void Load(IReadOnlyList<string> keys, Action<IReadOnlyDictionary<string, string>, Exception> done)
+        => MyBackend.Get(keys, values => done(values, null), error => done(null, error));
+
+    public void Save(IReadOnlyDictionary<string, string> changes, Action<Exception> done)   // null value = delete (null = xoá)
+        => MyBackend.Set(changes, () => done(null), error => done(error));
+}
+
+void Awake() => GameIAP.CustomStorage = new AsyncStorageAdapter(new MyCloudSave());
+```
+
+How the adapter behaves *(Cách adapter hoạt động)*:
+
+- **Offline first**: reads and writes go to a local cache (PlayerPrefs) immediately; the game never waits for the network. *(Đọc/ghi vào cache local ngay, game không phải chờ mạng.)*
+- **Preload**: at initialization the remote data is loaded and merged before inventory/entitlements are read. If the backend is unreachable, the local cache is used. *(Khi khởi tạo, dữ liệu từ xa được tải và gộp trước; mất mạng thì dùng cache local.)*
+- **Merge rules**: the delivery ledger is a **union** (a purchase delivered on any device is never delivered again); entitlements keep the newest sync; other keys take the remote value unless the local change was never uploaded. Override with `adapter.Resolver = (key, local, remote) => ...`. *(Sổ giao dịch lấy **hợp**; quyền lợi lấy bản mới nhất; key khác lấy từ xa trừ khi thay đổi local chưa được đẩy lên. Ghi đè bằng `Resolver`.)*
+- **Push & retry**: every save pushes changed keys; failures are kept (even across restarts) and pushed again on the next save or `adapter.Flush()`. `PushFailed` tells you about errors. *(Mỗi lần lưu đẩy key thay đổi; lỗi được giữ lại, kể cả qua lần khởi động sau, và đẩy lại sau.)*
+- Callbacks may come from any thread; the adapter moves them to the main thread. *(Callback từ thread nào cũng được; adapter chuyển về main thread.)*
+
+Synced keys: `tngame.iap.inventory`, `tngame.iap.ledger`, `tngame.iap.entitlements`. *(Các key được đồng bộ.)*
+
+A plain synchronous `IIAPStorage` still works too: `GameIAP.CustomStorage = new MyStorage();`. *(Vẫn dùng được `IIAPStorage` đồng bộ.)*
+
+### 12.5 Entitlements from your server (Quyền lợi từ server)
+
+VIP from an event, a pre-registration gift, support compensation… Implement `IEntitlementProvider`. The result is merged with RevenueCat: `GameIAP.IsVip` / `HasEntitlement` are true if **any** source is active, and `GetEntitlement` returns the best status (active, latest expiry, lifetime first). Full example: `Samples~/QuickStart/ServerEntitlementProvider.cs`.
+*(VIP từ event, quà đăng ký trước, đền bù… Cài `IEntitlementProvider`. Kết quả gộp với RevenueCat: `IsVip` / `HasEntitlement` đúng nếu **bất kỳ** nguồn nào đang hoạt động; `GetEntitlement` trả trạng thái tốt nhất.)*
+
+```csharp
+public class MyEntitlements : IEntitlementProvider
+{
+    public string Name => "MyServer";
+
+    public void Fetch(string appUserId, Action<IReadOnlyList<EntitlementStatus>, IAPError> done)
+    {
+        MyApi.GetEntitlements(appUserId, list => done(new[]
+        {
+            new EntitlementStatus("vip", isActive: true, productId: null, expirationUtc: list.VipUntilUtc, store: "SERVER"),
+        }, null),
+        error => done(null, new IAPError(IAPErrorCode.NetworkError, error)));   // keeps the cached values (giữ cache)
+    }
+}
+
+void Awake() => GameIAP.AddEntitlementProvider(new MyEntitlements());
+```
+
+- Fetched on initialization, on `GameIAP.RefreshEntitlements()`, after `LogIn` / `LogOut`, or with `GameIAP.Manager.RefreshExternalEntitlements(cb)`. *(Được tải khi khởi tạo, khi làm mới, sau đăng nhập/đăng xuất.)*
+- Cached for offline play, with local expiry checks. An error keeps the previous values. *(Được cache để chơi offline; lỗi thì giữ giá trị cũ.)*
+- Already have the data, e.g. in your login response? Push it directly: *(Đã có dữ liệu sẵn, ví dụ trong phản hồi đăng nhập? Đẩy thẳng vào:)*
+
+```csharp
+GameIAP.Entitlements.SetExternal("login", new[] { new EntitlementStatus("vip", true, null, vipUntilUtc) });
+GameIAP.Entitlements.ClearExternal("login");
+```
+
+> Alternative: grant a **promotional entitlement** through the RevenueCat REST API; it then arrives through RevenueCat like any purchase.
+> *(Cách khác: cấp **promotional entitlement** qua RevenueCat REST API; nó sẽ về qua RevenueCat như giao dịch bình thường.)*
+
+### 12.6 Pending deliveries and retry (Giao dịch chờ trao và thử lại)
+
+A paid purchase stays **pending** while it cannot be delivered (server down, validator timeout, crash). *(Giao dịch đã trả tiền ở trạng thái **chờ** khi chưa trao được.)*
+
+```csharp
+// Show "1 purchase is being processed…" (Hiện "Có 1 giao dịch đang xử lý…")
+int waiting = GameIAP.PendingDeliveries.Count;
+
+// Retry now, e.g. from a "Retry" button or when your server reconnects (Thử lại ngay)
+GameIAP.RetryPendingDeliveries(results =>
+{
+    foreach (var r in results) Debug.Log(r);   // Source = Recovered
+});
+```
+
+Pending purchases are also retried automatically: *(Giao dịch chờ cũng được tự thử lại:)*
+
+- on initialization and on every RevenueCat customer update; *(khi khởi tạo và mỗi lần RevenueCat cập nhật;)*
+- on `GameIAP.RefreshEntitlements()`;
+- when the app returns to the foreground (`retryOnAppResume`, at most every 30 s, only if something is pending). *(khi app quay lại foreground, tối đa 30 giây một lần, chỉ khi có giao dịch chờ.)*
+
+### 12.7 Use your own economy without a server (Dùng ví riêng, không cần server)
+
+If your game already has a local wallet / save system, route rewards there. The built-in balances are then left untouched, but the exactly-once ledger still applies.
+*(Nếu game đã có ví / hệ thống save local, chuyển thưởng vào đó. Kho có sẵn không bị đụng tới, nhưng sổ trao đúng một lần vẫn hoạt động.)*
 
 ```csharp
 public class MyEconomy : IRewardHandler
@@ -674,52 +888,20 @@ public class MyEconomy : IRewardHandler
     }
 }
 
-GameIAP.WhenReady(() => GameIAP.Inventory.RewardHandler = new MyEconomy());
+void Awake() => GameIAP.SetRewardHandler(new MyEconomy());
 ```
 
-### 12.2 Custom storage (Lưu trữ tuỳ chỉnh)
-
-```csharp
-public class CloudStorage : IIAPStorage
-{
-    public string GetString(string key, string def = null) => MyCloudSave.Get(key, def);
-    public void SetString(string key, string value)        => MyCloudSave.Set(key, value);
-    public void DeleteKey(string key)                      => MyCloudSave.Delete(key);
-    public void Save()                                     => MyCloudSave.Flush();
-}
-
-// autoInitialize = false
-var config  = Resources.Load<IAPConfig>(IAPConfig.ResourcesPath);
-var store   = StoreProviderRegistry.Create(StoreProviderRegistry.RevenueCat);   // or Mock in the Editor (hoặc Mock trong Editor)
-GameIAP.Initialize(new IAPManager(config, store, new CloudStorage()));
-```
-
-### 12.3 Server-side validation (Xác minh phía server)
-
-RevenueCat already validates every receipt with Apple/Google. For high-value economies you can additionally ask **your** backend, which calls the RevenueCat REST API with the **secret** key (`GET /v1/subscribers/{app_user_id}`) and confirms the transaction. A full example is in `Samples~/QuickStart/CustomServerValidator.cs`.
-*(RevenueCat đã xác minh mọi hoá đơn với Apple/Google. Nếu kinh tế game có giá trị cao, bạn có thể hỏi thêm server **của bạn**, server này gọi RevenueCat REST API bằng khoá **secret** để xác nhận. Ví dụ đầy đủ trong sample.)*
-
-```csharp
-GameIAP.WhenReady(() => GameIAP.AddValidator(new CustomServerValidator("https://api.mygame.com/iap/verify")));
-```
-
-Validators run in order and must call `done` exactly once. A rejection or timeout means **no delivery now**; the transaction is retried on the next sync, so a temporary server outage never loses a purchase.
-*(Validator chạy theo thứ tự và phải gọi `done` đúng một lần. Từ chối hoặc quá thời gian thì **chưa trao**; giao dịch được thử lại ở lần đồng bộ sau, nên server tạm lỗi cũng không làm mất giao dịch.)*
-
-> For the strongest protection, grant consumables on your server from RevenueCat **webhooks** and treat the client inventory as a cache.
-> *(Bảo vệ mạnh nhất: trao vật phẩm trên server qua **webhook** của RevenueCat, coi kho ở client là cache.)*
-
-### 12.4 Custom store provider (Store provider tuỳ chỉnh)
+### 12.8 Custom store provider (Store provider tuỳ chỉnh)
 
 Implement `IStoreProvider` (e.g. for a web/PC store) and register it, or pass it to `new IAPManager(config, myProvider)`.
 *(Cài đặt `IStoreProvider`, ví dụ cho store web/PC, rồi đăng ký hoặc truyền vào `IAPManager`.)*
 
 ```csharp
 StoreProviderRegistry.Register("Steam", () => new MySteamProvider());
-GameIAP.Initialize(new IAPManager(config, StoreProviderRegistry.Create("Steam")));
+GameIAP.Initialize(new IAPManager(config, StoreProviderRegistry.Create("Steam"), GameIAP.CustomStorage));
 ```
 
-### 12.5 Existing RevenueCat `Purchases` object (Đã có object `Purchases` sẵn)
+### 12.9 Existing RevenueCat `Purchases` object (Đã có object `Purchases` sẵn)
 
 If your scene already contains a configured RevenueCat `Purchases` component, TNGame IAP reuses it (and keeps forwarding to its listener) instead of creating a new one.
 *(Nếu scene đã có component `Purchases` của RevenueCat, TNGame IAP dùng lại nó (và vẫn chuyển tiếp cho listener cũ) thay vì tạo mới.)*
@@ -738,9 +920,11 @@ If your scene already contains a configured RevenueCat `Purchases` component, TN
 | Compile errors after removing RevenueCat | The define is removed automatically; if not, delete `TNGAME_IAP_REVENUECAT` from Player Settings ▸ Scripting Define Symbols. *(Define tự gỡ; nếu không, xoá tay.)* |
 | Mock purchases in a release build | Blocked on purpose. Set `storeMode` to `Auto` or `RevenueCat`. *(Cố ý chặn. Đặt `storeMode` về Auto hoặc RevenueCat.)* |
 | Domain reload disabled | Supported: statics reset on `SubsystemRegistration`. *(Được hỗ trợ.)* |
+| Purchase recovered at startup skipped my validator / handler | Register in `Awake`, not `Start` or `WhenReady` (12.1). *(Đăng ký trong `Awake`.)* |
+| Server granted twice after a retry | Make your endpoint idempotent per `TransactionId` (12.2). *(Endpoint phải idempotent theo `TransactionId`.)* |
 
-**Is it safe against cheating?** *(Có chống gian lận không?)* RevenueCat validates receipts server-side and the package can reject responses whose signature verification failed. The local inventory lives on the device, though, so for competitive or high-value economies add server validation (12.3) or grant on your server with webhooks.
-*(RevenueCat xác minh hoá đơn trên server, package từ chối phản hồi có chữ ký sai. Tuy nhiên kho đồ local nằm trên máy, nên với kinh tế giá trị cao hãy thêm xác minh server (12.3) hoặc trao qua webhook.)*
+**Is it safe against cheating?** *(Có chống gian lận không?)* RevenueCat validates receipts server-side and the package can reject responses whose signature verification failed. The local inventory lives on the device, though, so for competitive or high-value economies add server validation (12.2) or let your server grant the rewards (12.3).
+*(RevenueCat xác minh hoá đơn trên server, package từ chối phản hồi có chữ ký sai. Tuy nhiên kho đồ local nằm trên máy, nên với kinh tế giá trị cao hãy thêm xác minh server (12.2) hoặc để server trao thưởng (12.3).)*
 
 **Do I need to call `Initialize`?** *(Có cần gọi `Initialize` không?)* No, as long as `autoInitialize` is on. Use `GameIAP.WhenReady` to wait for it. *(Không, nếu bật `autoInitialize`; dùng `WhenReady` để chờ.)*
 
@@ -753,17 +937,18 @@ com.tngame.iap
 ├── package.json
 ├── Runtime/                         TNGame.IAP.asmdef (no dependencies · không phụ thuộc)
 │   ├── GameIAP.cs                   static facade (facade tĩnh)
-│   ├── Core/                        IAPManager, IAPConfig, ProductDefinition, models, storage, scheduler, log
+│   ├── Core/                        IAPManager, IAPConfig, ProductDefinition, models, storage, AsyncStorageAdapter, scheduler, log
 │   ├── Purchase/                    PurchaseService (Thanh toán)
 │   ├── Validation/                  ValidationService, StoreReceiptValidator (Xác minh)
 │   ├── Inventory/                   InventoryService, TransactionLedger (Vật phẩm)
-│   ├── Entitlements/                EntitlementService (Quyền lợi)
+│   ├── Entitlements/                EntitlementService, IEntitlementProvider (Quyền lợi)
 │   ├── Store/                       IStoreProvider, StoreProviderRegistry, MockStoreProvider
 │   ├── Components/                  IAPBuyButton, IAPRestoreButton, IAPEntitlementGate
 │   └── RevenueCat/                  TNGame.IAP.RevenueCat.asmdef (only with TNGAME_IAP_REVENUECAT)
 ├── Editor/                          Settings menu, inspector, define sync, IAPIds generator
 ├── Tests/Editor/                    Edit Mode tests
-└── Samples~/QuickStart/             ShopExample, VipExample, CustomServerValidator, EconomyBridge, CodeOnlySetup
+└── Samples~/QuickStart/             ShopExample, VipExample, CodeOnlySetup, EconomyBridge,
+                                     CustomServerValidator, ServerEntitlementProvider, CloudStorageExample
 ```
 
 ---
