@@ -25,7 +25,7 @@ long gems = GameIAP.GetItem("gem");
 3. [Requirements (Yêu cầu)](#3-requirements-yêu-cầu)
 4. [Installation (Cài đặt)](#4-installation-cài-đặt)
 5. [Quick start in 5 minutes (Bắt đầu nhanh trong 5 phút)](#5-quick-start-in-5-minutes-bắt-đầu-nhanh-trong-5-phút)
-6. [Store and RevenueCat setup (Cấu hình Store và RevenueCat)](#6-store-and-revenuecat-setup-cấu-hình-store-và-revenuecat)
+6. [Store and RevenueCat setup (Cấu hình Store và RevenueCat)](#6-store-and-revenuecat-setup-cấu-hình-store-và-revenuecat) — incl. [API keys (Khoá API)](#61-api-keys-setup-cấu-hình-khoá-api)
 7. [Configuration reference (Tham chiếu cấu hình)](#7-configuration-reference-tham-chiếu-cấu-hình)
 8. [Usage examples (Ví dụ sử dụng)](#8-usage-examples-ví-dụ-sử-dụng)
 9. [How a purchase flows (Luồng xử lý một giao dịch)](#9-how-a-purchase-flows-luồng-xử-lý-một-giao-dịch)
@@ -161,8 +161,11 @@ TNGame IAP detects the SDK and adds the `TNGAME_IAP_REVENUECAT` scripting define
 | `vip_monthly` | Subscription | entitlement `vip` |
 
 **Step 2. Paste your RevenueCat public API keys** *(Bước 2. Dán khoá API public của RevenueCat)*
-`appl_…` for Apple, `goog_…` for Google. Use the **public SDK keys**, never the secret key.
-*(Dùng khoá **public SDK**, không bao giờ dùng khoá secret.)*
+Select `Assets/Resources/TNGameIAPConfig.asset` and fill `Apple Api Key` (`appl_…`) and `Google Api Key` (`goog_…`). Use the **public SDK keys**, never the secret key. Where to find them and how they work: [6.1 API keys](#61-api-keys-setup-cấu-hình-khoá-api).
+*(Chọn file config, điền `Apple Api Key` và `Google Api Key`. Dùng khoá **public SDK**, không bao giờ dùng khoá secret. Lấy khoá ở đâu và cách hoạt động: xem mục 6.1.)*
+
+> You can skip this step while you build the shop: the Editor uses the Mock store and never reads the keys.
+> *(Có thể bỏ qua bước này khi đang làm shop: Editor dùng Mock store và không đọc khoá.)*
 
 **Step 3. Edit the products** so the ids match App Store Connect / Google Play Console. Use `Apple Product Id` / `Google Product Id` if they differ per store.
 *(Bước 3. Sửa sản phẩm cho khớp id trên App Store Connect / Google Play Console. Dùng `Apple Product Id` / `Google Product Id` nếu mỗi store một id.)*
@@ -206,7 +209,7 @@ Press **Play**. In the Editor the Mock store answers after 0.5 s, so the purchas
 3. **Products** → import the store products. *(Import sản phẩm từ store.)*
 4. **Entitlements** → create e.g. `vip` and `no_ads`, and attach the matching products. These ids must equal `Entitlement Id` in `IAPConfig`. *(Tạo quyền lợi `vip`, `no_ads` và gắn sản phẩm. Id phải trùng `Entitlement Id` trong `IAPConfig`.)*
 5. **Offerings** (optional, for paywalls and A/B tests) → create a `default` offering with packages. *(Tuỳ chọn, cho paywall và A/B test.)*
-6. **API keys** → *Project settings → API keys* → copy the public `appl_` / `goog_` keys into `IAPConfig`. *(Sao chép khoá public vào `IAPConfig`.)*
+6. **API keys** → copy the public `appl_` / `goog_` keys into `IAPConfig`, step by step in [6.1](#61-api-keys-setup-cấu-hình-khoá-api). *(Sao chép khoá public vào `IAPConfig`, chi tiết ở mục 6.1.)*
 
 Mapping between RevenueCat and `IAPConfig` *(Liên hệ giữa RevenueCat và `IAPConfig`)*:
 
@@ -219,6 +222,91 @@ Mapping between RevenueCat and `IAPConfig` *(Liên hệ giữa RevenueCat và `I
 
 > Google subscriptions are reported as `productId:basePlanId`. TNGame IAP matches them to `productId` automatically.
 > *(Gói đăng ký Google có dạng `productId:basePlanId`; TNGame IAP tự khớp với `productId`.)*
+
+### 6.1 API keys setup (Cấu hình khoá API)
+
+#### Which key goes where (Khoá nào để ở đâu)
+
+There are two kinds of credentials. Only the **public SDK keys** go into Unity.
+*(Có hai loại thông tin xác thực. Chỉ **khoá public SDK** được đưa vào Unity.)*
+
+| Credential (Thông tin) | Looks like (Dạng) | Where it goes (Để ở đâu) |
+|---|---|---|
+| RevenueCat public SDK key for iOS *(khoá public iOS)* | `appl_xxxxxxxx` | `IAPConfig ▸ Apple Api Key` |
+| RevenueCat public SDK key for Google Play *(khoá public Google Play)* | `goog_xxxxxxxx` | `IAPConfig ▸ Google Api Key` |
+| RevenueCat public SDK key for Amazon *(khoá public Amazon)* | `amzn_xxxxxxxx` | `IAPConfig ▸ Amazon Api Key` + tick `Use Amazon` |
+| RevenueCat **secret** key *(khoá **secret**)* | `sk_xxxxxxxx` | **Never in the game.** Only on your own server (REST API, see 12.3). *(**Không bao giờ để trong game.** Chỉ để trên server của bạn.)* |
+| App Store Connect In-App Purchase key (`.p8`), shared secret *(khoá IAP của App Store Connect)* | file / text | RevenueCat dashboard ▸ your iOS app. **Not in Unity.** *(Dashboard RevenueCat ▸ app iOS. **Không để trong Unity.**)* |
+| Google Play service account (`.json`) *(tài khoản dịch vụ Google Play)* | JSON file | RevenueCat dashboard ▸ your Android app. **Not in Unity.** *(Dashboard RevenueCat ▸ app Android. **Không để trong Unity.**)* |
+
+Public SDK keys are designed to ship inside the app, so it is fine to commit `TNGameIAPConfig.asset` to git. A secret key in a build can be extracted by anyone, so never paste an `sk_` key into the config.
+*(Khoá public được thiết kế để nằm trong app, nên commit `TNGameIAPConfig.asset` lên git là bình thường. Khoá secret mà nằm trong bản build thì ai cũng lấy ra được, nên tuyệt đối không dán khoá `sk_` vào config.)*
+
+#### Step 1. Get the keys from RevenueCat (Bước 1. Lấy khoá từ RevenueCat)
+
+1. Sign in to [app.revenuecat.com](https://app.revenuecat.com) and open your project. *(Đăng nhập và mở project.)*
+2. Make sure the project has one app per store: an **App Store** app (with your iOS Bundle ID) and a **Play Store** app (with your Android package name). Each app has its own public key. *(Project phải có mỗi store một app: app App Store (Bundle ID iOS) và app Play Store (package name Android). Mỗi app có khoá public riêng.)*
+3. Open **Project settings ▸ API keys**. Under the public app-specific keys, copy the key of the App Store app (`appl_…`) and of the Play Store app (`goog_…`). *(Mở Project settings ▸ API keys, sao chép khoá public của app App Store và app Play Store.)*
+
+> The Bundle ID / package name registered in RevenueCat must match `Player Settings ▸ Other Settings ▸ Bundle Identifier` of your Unity build, otherwise purchases fail with a credentials error.
+> *(Bundle ID / package name trên RevenueCat phải trùng `Player Settings ▸ Bundle Identifier` của bản build Unity, nếu không giao dịch sẽ báo lỗi credentials.)*
+
+#### Step 2. Paste them into Unity (Bước 2. Dán vào Unity)
+
+1. `Tools ▸ TNGame IAP ▸ Settings` (selects `Assets/Resources/TNGameIAPConfig.asset`). *(Mở file config.)*
+2. In the Inspector, under **RevenueCat API keys**, paste `Apple Api Key` and `Google Api Key`. *(Dán khoá vào mục RevenueCat API keys trong Inspector.)*
+3. Building for the Amazon Appstore? Paste `Amazon Api Key` and tick `Use Amazon`. *(Build cho Amazon thì dán khoá Amazon và tick `Use Amazon`.)*
+4. Check the warnings at the bottom of the Inspector. It flags empty keys and keys with the wrong prefix (for example a secret `sk_` key). *(Xem cảnh báo cuối Inspector: báo khoá trống hoặc sai tiền tố, ví dụ dán nhầm khoá secret `sk_`.)*
+
+Only one key is used per build: *(Mỗi bản build chỉ dùng một khoá:)*
+
+| Build target (Nền tảng) | Key used (Khoá được dùng) |
+|---|---|
+| iOS | `Apple Api Key` |
+| Android | `Google Api Key`, or `Amazon Api Key` when `Use Amazon` is on *(hoặc khoá Amazon khi bật `Use Amazon`)* |
+| Unity Editor (Play mode) | none: the Mock store is used *(không dùng khoá nào, chạy Mock store)* |
+
+You only need the key of the platform you ship. An iOS-only game can leave `Google Api Key` empty. *(Chỉ cần khoá của nền tảng bạn phát hành. Game chỉ có iOS thì để trống khoá Google.)*
+
+#### Step 3. Check that it works (Bước 3. Kiểm tra)
+
+1. Set `Log Level` to `Verbose` and build to a device. *(Đặt `Log Level` = `Verbose` rồi build lên máy.)*
+2. In Xcode / `adb logcat`, look for: *(Tìm dòng log:)*
+   ```
+   [TNGame.IAP] Ready with store 'RevenueCat', user $RCAnonymousID:...
+   ```
+3. Your shop should now show real localized prices (`GameIAP.GetPrice`). If it shows `...`, see the table below. *(Shop phải hiện giá thật. Nếu vẫn là `...` xem bảng dưới.)*
+
+| Log / error (Lỗi) | Cause (Nguyên nhân) |
+|---|---|
+| `RevenueCat API key for this platform is empty in IAPConfig.` | The key for the platform you built is empty. *(Khoá của nền tảng đang build bị trống.)* |
+| `Credentials issue` / `InvalidCredentials` (`IAPErrorCode.Configuration`, native code 11) | Wrong key, a key from another project/app, a secret key, or a Bundle ID that differs from RevenueCat. *(Sai khoá, khoá của project/app khác, khoá secret, hoặc Bundle ID khác RevenueCat.)* |
+| `RevenueCat adapter is not available` | The RevenueCat SDK is not installed, so the key is never used. See 4.2. *(Chưa cài SDK RevenueCat, xem 4.2.)* |
+| `Store did not return product '...'` | The key is fine; the product is missing or not approved in the store / RevenueCat. *(Khoá đúng, nhưng sản phẩm chưa có hoặc chưa được duyệt.)* |
+
+#### Set keys from code (Đặt khoá bằng code)
+
+If you build the config from code (8.12): *(Nếu dựng config bằng code:)*
+
+```csharp
+var config = IAPConfig.Create()
+    .WithApiKeys(apple: "appl_XXXXXXXX", google: "goog_XXXXXXXX");
+// Amazon build (bản Amazon): .WithAmazon("amzn_XXXXXXXX")
+GameIAP.Initialize(config);
+```
+
+#### Different keys for development and production (Khoá riêng cho dev và production)
+
+If you use a separate RevenueCat project for testing, turn off `Auto Initialize` and swap the keys on a **copy** of the asset before initializing. Editing the asset itself in Play mode would save the change into the file.
+*(Nếu dùng một project RevenueCat riêng để test, tắt `Auto Initialize` và đổi khoá trên **bản sao** của asset trước khi khởi tạo. Sửa thẳng asset trong Play mode sẽ ghi đè vào file.)*
+
+```csharp
+var config = Object.Instantiate(Resources.Load<IAPConfig>(IAPConfig.ResourcesPath));
+#if DEVELOPMENT_BUILD
+config.WithApiKeys("appl_DEV_XXXX", "goog_DEV_XXXX");
+#endif
+GameIAP.Initialize(config);
+```
 
 ---
 
