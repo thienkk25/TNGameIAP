@@ -1,5 +1,8 @@
 # TNGame IAP
 
+[![CI](https://github.com/thienkk25/TNGameIAP/actions/workflows/ci.yml/badge.svg)](https://github.com/thienkk25/TNGameIAP/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/thienkk25/TNGameIAP)](https://github.com/thienkk25/TNGameIAP/releases)
+
 **Drop-in In-App Purchases for any Unity game, powered by RevenueCat.**
 *(Gói In-App Purchase gắn vào là chạy cho mọi game Unity, chạy trên nền RevenueCat.)*
 
@@ -29,7 +32,7 @@ long gems = GameIAP.GetItem("gem");
 7. [Configuration reference (Tham chiếu cấu hình)](#7-configuration-reference-tham-chiếu-cấu-hình)
 8. [Usage examples (Ví dụ sử dụng)](#8-usage-examples-ví-dụ-sử-dụng)
 9. [How a purchase flows (Luồng xử lý một giao dịch)](#9-how-a-purchase-flows-luồng-xử-lý-một-giao-dịch)
-10. [Testing (Kiểm thử)](#10-testing-kiểm-thử)
+10. [Testing (Kiểm thử)](#10-testing-kiểm-thử) — incl. [CI (Tích hợp liên tục)](#104-continuous-integration-tích-hợp-liên-tục)
 11. [API reference (Tham chiếu API)](#11-api-reference-tham-chiếu-api)
 12. [Using your own server (Dùng server riêng)](#12-using-your-own-server-dùng-server-riêng)
 13. [Troubleshooting / FAQ (Xử lý sự cố / Hỏi đáp)](#13-troubleshooting--faq-xử-lý-sự-cố--hỏi-đáp)
@@ -623,6 +626,44 @@ The package ships Edit Mode tests covering buy, cancel, pending, ownership, subs
 "testables": ["com.tngame.iap"]
 ```
 
+### 10.4 Continuous integration (Tích hợp liên tục)
+
+The repository ships two GitHub Actions workflows in `.github/workflows/`. *(Repo có sẵn hai workflow GitHub Actions.)*
+
+| Workflow | Runs on (Chạy khi) | What it does (Làm gì) |
+|---|---|---|
+| `ci.yml` | push to `main`, pull requests, manual | **Package checks** (always): `package.json` fields and version, matching `CHANGELOG` entry, valid `.asmdef` JSON, every asset has a `.meta`, no orphan `.meta`, no duplicate GUIDs. **Unity tests** (when a license secret is set): builds a throw-away project in `.ci/TestProject`, imports the samples and runs the Edit Mode tests on Unity 2022.3 and 6000.0, with and without the RevenueCat SDK. *(Kiểm tra package luôn chạy; test Unity chạy khi có secret license, trên 2022.3 và 6000.0, có và không có SDK RevenueCat.)* |
+| `release.yml` | push of a tag `v*`, manual | Fails if the tag differs from `package.json` or `CHANGELOG` has no entry, then creates the GitHub Release with the `CHANGELOG` section and the install URL as notes. An existing release is left unchanged unless you run it by hand. *(Báo lỗi nếu tag lệch `package.json` hoặc thiếu mục CHANGELOG, rồi tạo GitHub Release từ CHANGELOG. Release đã có chỉ bị ghi đè khi chạy tay.)* |
+
+**Enable the Unity tests (Bật test Unity)**: without these secrets the Unity job is skipped with a warning and only the package checks run. Add them in *Settings ▸ Secrets and variables ▸ Actions*: *(Không có secret thì job Unity bị bỏ qua, chỉ chạy kiểm tra package.)*
+
+| Secret | Value (Giá trị) |
+|---|---|
+| `UNITY_EMAIL` | Unity account email. *(Email tài khoản Unity.)* |
+| `UNITY_PASSWORD` | Unity account password. *(Mật khẩu tài khoản Unity.)* |
+| `UNITY_LICENSE` | **Personal license**: full contents of `Unity_lic.ulf`, created when you activate a license in Unity Hub (macOS `/Library/Application Support/Unity/`, Windows `C:\ProgramData\Unity\`). *(Bản Personal: toàn bộ nội dung file `Unity_lic.ulf` sau khi kích hoạt license trong Unity Hub.)* |
+| `UNITY_SERIAL` | **Pro / Plus license** only, instead of `UNITY_LICENSE`. *(Chỉ cho bản Pro / Plus, dùng thay `UNITY_LICENSE`.)* |
+
+See the [GameCI activation guide](https://game.ci/docs/github/activation) for details. Pull requests from forks never receive secrets, so they only run the package checks. *(Xem hướng dẫn kích hoạt của GameCI. PR từ fork không nhận secret nên chỉ chạy kiểm tra package.)*
+
+**Release steps (Các bước phát hành)**:
+
+1. Bump `version` in `package.json` and add a `## [X.Y.Z] - date` section to `CHANGELOG.md`. *(Tăng version và thêm mục CHANGELOG.)*
+2. Commit and push to `main`, wait for CI to pass. *(Commit, push và chờ CI xanh.)*
+3. Tag and push: *(Tạo tag và push:)*
+
+```bash
+git tag vX.Y.Z && git push origin vX.Y.Z
+```
+
+To create the release for a tag that already exists (for example `v1.1.0`), open *Actions ▸ Release ▸ Run workflow* and enter the tag. *(Để tạo release cho tag đã có, vào Actions ▸ Release ▸ Run workflow và nhập tag.)*
+
+Run the package checks locally before pushing: *(Chạy kiểm tra package ở máy trước khi push:)*
+
+```bash
+python3 .github/scripts/check_package.py
+```
+
 ---
 
 ## 11. API reference (Tham chiếu API)
@@ -947,6 +988,7 @@ com.tngame.iap
 │   └── RevenueCat/                  TNGame.IAP.RevenueCat.asmdef (only with TNGAME_IAP_REVENUECAT)
 ├── Editor/                          Settings menu, inspector, define sync, IAPIds generator
 ├── Tests/Editor/                    Edit Mode tests
+├── .github/                         CI and release workflows + scripts (hidden from Unity · Unity bỏ qua)
 └── Samples~/QuickStart/             ShopExample, VipExample, CodeOnlySetup, EconomyBridge,
                                      CustomServerValidator, ServerEntitlementProvider, CloudStorageExample
 ```

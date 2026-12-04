@@ -1,0 +1,66 @@
+# Release: pushing a tag vX.Y.Z checks that package.json and CHANGELOG match, then creates the GitHub Release
+# with the CHANGELOG section as notes. Run it by hand to (re)publish the release of an existing tag.
+# (Phát hành: push tag vX.Y.Z sẽ kiểm tra package.json và CHANGELOG khớp, rồi tạo GitHub Release
+# với nội dung lấy từ CHANGELOG. Có thể chạy tay để tạo lại release cho tag đã có.)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v1.1.0 (Tag đã có cần phát hành)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check package matches the tag
+        run: python3 .github/scripts/check_package.py --tag "$TAG"
+
+      - name: Build release notes
+        run: |
+          {
+            python3 .github/scripts/changelog_section.py "$TAG"
+            echo
+            echo "### Install (Cài đặt)"
+            echo
+            echo "Package Manager > **+** > **Add package from git URL...**"
+            echo
+            echo '```'
+            echo "https://github.com/${GITHUB_REPOSITORY}.git#${TAG}"
+            echo '```'
+          } > notes.md
+          cat notes.md
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Keep notes written by hand unless the run was started manually.
+            # (Giữ nguyên release viết tay, trừ khi chạy workflow bằng tay.)
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+              gh release edit "$TAG" --title "TNGame IAP $TAG" --notes-file notes.md
+            else
+              echo "::notice::Release $TAG already exists, left unchanged."
+            fi
+          else
+            gh release create "$TAG" --title "TNGame IAP $TAG" --notes-file notes.md --verify-tag
+          fi
