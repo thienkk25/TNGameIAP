@@ -1,0 +1,30 @@
+{
+  "name": "com.tngame.iap",
+  "version": "1.0.0",
+  "displayName": "TNGame IAP",
+  "description": "Drop-in In-App Purchase layer for Unity games built on top of RevenueCat. One config asset, one static API (GameIAP.Buy) for Purchase, Validation, Inventory and Entitlements (VIP) on both App Store and Google Play. Includes a Mock store for testing in the Editor.",
+  "unity": "2021.3",
+  "license": "MIT",
+  "author": {
+    "name": "thienkk25",
+    "url": "https://github.com/thienkk25"
+  },
+  "keywords": [
+    "iap",
+    "in-app purchase",
+    "revenuecat",
+    "storekit",
+    "google play billing",
+    "subscription",
+    "vip",
+    "inventory"
+  ],
+  "dependencies": {},
+  "samples": [
+    {
+      "displayName": "Quick Start",
+      "description": "Shop, VIP, custom server validator and economy bridge examples.",
+      "path": "Samples~/QuickStart"
+    }
+  ]
+}
