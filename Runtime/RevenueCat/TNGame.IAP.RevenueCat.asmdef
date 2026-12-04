@@ -1,0 +1,25 @@
+{
+    "name": "TNGame.IAP.RevenueCat",
+    "rootNamespace": "TNGame.IAP.RevenueCat",
+    "references": [
+        "TNGame.IAP",
+        "revenuecat.purchases-unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "TNGAME_IAP_REVENUECAT"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.revenuecat.purchases-unity",
+            "expression": "",
+            "define": "TNGAME_IAP_REVENUECAT"
+        }
+    ],
+    "noEngineReferences": false
+}
