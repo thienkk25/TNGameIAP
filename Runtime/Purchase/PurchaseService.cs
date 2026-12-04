@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+
+namespace TNGame.IAP
+{
+    /// <summary>
+    /// Purchase: talks to the store, then sends every paid transaction through
+    /// Validation → Inventory → Entitlements. Also handles Restore and recovery of undelivered purchases.
+    /// (Thanh toán: gọi store, rồi đưa mọi giao dịch đã trả tiền qua Xác minh → Kho đồ → Quyền lợi.
+    /// Đồng thời xử lý Khôi phục và trao lại giao dịch chưa được trao.)
+    /// </summary>
+    public sealed class PurchaseService
+    {
+        private readonly IAPManager _manager;
+        private readonly HashSet<string> _inFlight = new HashSet<string>();
+
+        /// <summary>Raised when the store payment sheet is about to open. (Trước khi mở màn hình thanh toán.)</summary>
+        public event Action<ProductDefinition> PurchaseStarted;
+
+        /// <summary>Raised for every finished purchase, restore item or recovered transaction. (Sau mỗi giao dịch kết thúc.)</summary>
+        public event Action<PurchaseResult> PurchaseCompleted;
+
+        internal PurchaseService(IAPManager manager)
+        {
+            _manager = manager;
+        }
+
+        /// <summary>True while a payment sheet is open. (Đang có giao dịch.)</summary>
+        public bool IsPurchasing { get; private set; }
+
+        // ------------------------------------------------------------------ buy
+
+        /// <summary>Buy a product by game id. (Mua sản phẩm theo id game.)</summary>
+        public void Buy(string productId, Action<PurchaseResult> callback)
+        {
+            if (!_manager.IsInitialized)
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.NotInitialized, null, productId,
+                    new IAPError(IAPErrorCode.NotInitialized, "GameIAP is not initialized yet. Use GameIAP.WhenReady(...).")), callback, false);
+                return;
+            }
+
+            var product = _manager.Config.FindProduct(productId);
+            if (product == null)
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.ProductNotFound, null, productId,
+                    new IAPError(IAPErrorCode.ProductNotFound, "Product '" + productId + "' is not in IAPConfig.")), callback, false);
+                return;
+            }
+
+            if (IsPurchasing)
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.PurchaseInProgress, product, productId,
+                    new IAPError(IAPErrorCode.InProgress, "Another purchase is in progress.")), callback, false);
+                return;
+            }
+
+            if (IsAlreadyOwned(product))
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.AlreadyOwned, product, productId,
+                    new IAPError(IAPErrorCode.AlreadyOwned, "'" + product.id + "' is already owned.")), callback, false);
+                return;
+            }
+
+            IsPurchasing = true;
+            SafeInvoke(PurchaseStarted, product, "PurchaseStarted");
+            IAPLog.Info("Buying " + product.id + " (" + product.StoreProductId + ") via " + _manager.Store.Name);
+
+            _manager.Store.Purchase(product, storeResult => OnStoreResult(product, storeResult, callback));
+        }
+
+        /// <summary>Buy a RevenueCat package from an offering (paywalls / experiments). (Mua package từ offering.)</summary>
+        public void BuyPackage(string offeringId, string packageId, Action<PurchaseResult> callback)
+        {
+            if (!_manager.IsInitialized)
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.NotInitialized, null, packageId,
+                    new IAPError(IAPErrorCode.NotInitialized, "GameIAP is not initialized yet.")), callback, false);
+                return;
+            }
+
+            if (IsPurchasing)
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.PurchaseInProgress, null, packageId,
+                    new IAPError(IAPErrorCode.InProgress, "Another purchase is in progress.")), callback, false);
+                return;
+            }
+
+            IsPurchasing = true;
+            SafeInvoke(PurchaseStarted, null, "PurchaseStarted");
+            _manager.Store.PurchasePackage(offeringId, packageId, storeResult =>
+            {
+                var product = _manager.Config.FindByStoreId(storeResult.StoreProductId) ?? _manager.Config.FindProduct(packageId);
+                OnStoreResult(product, storeResult, callback, packageId);
+            });
+        }
+
+        private void OnStoreResult(ProductDefinition product, StorePurchaseResult storeResult, Action<PurchaseResult> callback, string fallbackId = null)
+        {
+            var productId = product != null ? product.id : fallbackId ?? storeResult.StoreProductId;
+
+            if (storeResult.Customer != null) _manager.ApplyCustomer(storeResult.Customer, false);
+
+            if (storeResult.Status != PurchaseStatus.Success)
+            {
+                if (storeResult.Status == PurchaseStatus.AlreadyOwned)
+                {
+                    // The store says it is owned: sync so the item/entitlement is delivered. (Store báo đã sở hữu: đồng bộ để trao lại.)
+                    _manager.RefreshCustomerInfo(null);
+                }
+
+                Finish(PurchaseResult.Fail(storeResult.Status, product, productId, storeResult.Error, storeResult.StoreProductId), callback, true);
+                return;
+            }
+
+            if (product == null)
+            {
+                IAPLog.Warning("Purchased store product '" + storeResult.StoreProductId +
+                               "' is not in IAPConfig: entitlements are updated but no inventory reward is granted.");
+                Finish(new PurchaseResult(PurchaseStatus.Success, null, productId, storeResult.StoreProductId, storeResult.TransactionId, null, null,
+                    PurchaseSource.Purchase), callback, true);
+                return;
+            }
+
+            Deliver(product, storeResult.StoreProductId, storeResult.TransactionId, storeResult.Customer, PurchaseSource.Purchase,
+                result => Finish(result, callback, true));
+        }
+
+        // ------------------------------------------------------------------ restore
+
+        /// <summary>
+        /// Restore purchases (required by Apple for non-consumables/subscriptions).
+        /// (Khôi phục giao dịch - Apple bắt buộc có nút này cho sản phẩm vĩnh viễn/đăng ký.)
+        /// </summary>
+        public void Restore(Action<RestoreResult> callback)
+        {
+            if (!_manager.IsInitialized)
+            {
+                SafeCallback(callback, new RestoreResult(new IAPError(IAPErrorCode.NotInitialized, "GameIAP is not initialized yet."), null, null));
+                return;
+            }
+
+            _manager.Store.Restore((customer, error) =>
+            {
+                if (error != null || customer == null)
+                {
+                    SafeCallback(callback, new RestoreResult(error ?? new IAPError(IAPErrorCode.Unknown, "Restore returned no data."), null, null));
+                    return;
+                }
+
+                _manager.ApplyCustomer(customer, false);
+                Reconcile(customer, false, PurchaseSource.Restore,
+                    restored => SafeCallback(callback, new RestoreResult(null, restored, _manager.Entitlements.Active)));
+            });
+        }
+
+        // ------------------------------------------------------------------ reconciliation
+
+        /// <summary>
+        /// Delivers what the store knows but this device has not delivered yet:
+        /// non-consumables (always) and consumables bought after this device started tracking (optional).
+        /// (Trao những gì store biết nhưng máy chưa trao: sản phẩm vĩnh viễn, và vật phẩm tiêu hao mua sau khi máy bắt đầu theo dõi.)
+        /// </summary>
+        internal void Reconcile(CustomerSnapshot customer, bool includeConsumables, PurchaseSource source, Action<List<PurchaseResult>> done)
+        {
+            var results = new List<PurchaseResult>();
+            var work = new List<Action<Action>>();
+            var config = _manager.Config;
+            var inventory = _manager.Inventory;
+
+            foreach (var product in config.products)
+            {
+                if (product == null || product.type != ProductType.NonConsumable) continue;
+                if (inventory.IsDelivered(product, null) || !customer.HasPurchased(product)) continue;
+                var p = product;
+                work.Add(next => Deliver(p, p.StoreProductId, null, customer, source, r =>
+                {
+                    results.Add(r);
+                    next();
+                }));
+            }
+
+            if (includeConsumables && config.recoverUnprocessedTransactions)
+            {
+                var since = inventory.Ledger.CreatedUtc;
+                foreach (var tx in customer.NonSubscriptionTransactions)
+                {
+                    var product = config.FindByStoreId(tx.StoreProductId);
+                    if (product == null || product.type != ProductType.Consumable) continue;
+                    if (string.IsNullOrEmpty(tx.TransactionId) || tx.PurchaseDateUtc < since) continue;
+                    if (inventory.IsDelivered(product, tx.TransactionId)) continue;
+                    var t = tx;
+                    work.Add(next => Deliver(product, t.StoreProductId, t.TransactionId, customer, PurchaseSource.Recovered, r =>
+                    {
+                        results.Add(r);
+                        next();
+                    }));
+                }
+            }
+
+            RunSequential(work, 0, () =>
+            {
+                foreach (var r in results)
+                {
+                    if (r.IsSuccess) SafeInvoke(PurchaseCompleted, r, "PurchaseCompleted");
+                }
+
+                done?.Invoke(results);
+            });
+        }
+
+        // ------------------------------------------------------------------ delivery pipeline
+
+        private void Deliver(ProductDefinition product, string storeProductId, string transactionId, CustomerSnapshot customer, PurchaseSource source,
+            Action<PurchaseResult> done)
+        {
+            var key = InventoryService.LedgerKey(product, transactionId);
+            if (_manager.Inventory.IsDelivered(product, transactionId))
+            {
+                done(new PurchaseResult(PurchaseStatus.Success, product, product.id, storeProductId, transactionId, null, null, source));
+                return;
+            }
+
+            if (!_inFlight.Add(key))
+            {
+                done(PurchaseResult.Fail(PurchaseStatus.PurchaseInProgress, product, product.id,
+                    new IAPError(IAPErrorCode.InProgress, "Transaction is already being processed."), storeProductId, transactionId, source));
+                return;
+            }
+
+            var request = new ValidationRequest(product, storeProductId, transactionId, customer, _manager.AppUserId, source);
+            _manager.Validation.Validate(request, validation =>
+            {
+                _inFlight.Remove(key);
+                if (!validation.IsValid)
+                {
+                    done(PurchaseResult.Fail(PurchaseStatus.ValidationFailed, product, product.id,
+                        new IAPError(IAPErrorCode.ValidationFailed, validation.Reason), storeProductId, transactionId, source));
+                    return;
+                }
+
+                var rewards = _manager.Inventory.Deliver(product, transactionId, source);
+                done(new PurchaseResult(PurchaseStatus.Success, product, product.id, storeProductId, transactionId, rewards, null, source));
+            });
+        }
+
+        private bool IsAlreadyOwned(ProductDefinition product)
+        {
+            switch (product.type)
+            {
+                case ProductType.NonConsumable:
+                    return _manager.Inventory.OwnsProduct(product.id);
+                case ProductType.Subscription:
+                    if (!product.HasEntitlement) return false;
+                    var e = _manager.Entitlements.Get(product.entitlementId);
+                    return e != null && _manager.Entitlements.IsActive(product.entitlementId) && product.MatchesStoreId(e.ProductId);
+                default:
+                    return false;
+            }
+        }
+
+        private void Finish(PurchaseResult result, Action<PurchaseResult> callback, bool wasPurchasing)
+        {
+            if (wasPurchasing) IsPurchasing = false;
+
+            if (result.IsSuccess) IAPLog.Info(result.ToString());
+            else if (result.Status == PurchaseStatus.Cancelled) IAPLog.Verbose(result.ToString());
+            else IAPLog.Warning(result.ToString());
+
+            SafeInvoke(PurchaseCompleted, result, "PurchaseCompleted");
+            SafeCallback(callback, result);
+        }
+
+        private static void RunSequential(List<Action<Action>> work, int index, Action done)
+        {
+            if (index >= work.Count)
+            {
+                done();
+                return;
+            }
+
+            work[index](() => RunSequential(work, index + 1, done));
+        }
+
+        private static void SafeInvoke<T>(Action<T> evt, T arg, string name)
+        {
+            if (evt == null) return;
+            try
+            {
+                evt(arg);
+            }
+            catch (Exception e)
+            {
+                IAPLog.Exception(e, name);
+            }
+        }
+
+        private static void SafeCallback<T>(Action<T> callback, T arg)
+        {
+            SafeInvoke(callback, arg, "user");
+        }
+    }
+}

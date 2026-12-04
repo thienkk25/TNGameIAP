@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace TNGame.IAP
+{
+    /// <summary>
+    /// One-line API for the whole IAP system. (API một dòng cho toàn bộ hệ thống IAP.)
+    /// <code>
+    /// GameIAP.Buy("gems_100", result =&gt; { if (result.IsSuccess) ShowToast("+100 gems"); });
+    /// if (GameIAP.IsVip) EnableVipPerks();
+    /// long gems = GameIAP.GetItem("gem");
+    /// </code>
+    /// </summary>
+    public static class GameIAP
+    {
+        private static IAPManager s_manager;
+        private static readonly List<Action> s_whenReady = new List<Action>();
+
+        // ------------------------------------------------------------------ events (survive re-initialization)
+
+        /// <summary>Initialization finished successfully. (Khởi tạo thành công.)</summary>
+        public static event Action Initialized;
+
+        /// <summary>Initialization failed. (Khởi tạo thất bại.)</summary>
+        public static event Action<IAPError> InitializeFailed;
+
+        /// <summary>Any purchase / restore / recovery finished. (Mọi giao dịch kết thúc.)</summary>
+        public static event Action<PurchaseResult> PurchaseCompleted;
+
+        /// <summary>(itemId, newBalance). (Số dư vật phẩm thay đổi.)</summary>
+        public static event Action<string, long> InventoryChanged;
+
+        /// <summary>Entitlements were refreshed. (Quyền lợi được làm mới.)</summary>
+        public static event Action<IReadOnlyList<EntitlementStatus>> EntitlementsChanged;
+
+        /// <summary>Localized prices were loaded. (Giá đã được tải.)</summary>
+        public static event Action<IReadOnlyList<ProductInfo>> ProductsUpdated;
+
+        // ------------------------------------------------------------------ state
+
+        public static IAPManager Manager => s_manager;
+        public static IAPState State => s_manager?.State ?? IAPState.NotInitialized;
+        public static bool IsInitialized => s_manager != null && s_manager.IsInitialized;
+        public static IAPConfig Config => s_manager?.Config;
+
+        public static PurchaseService Purchase => s_manager?.Purchase;
+        public static ValidationService Validation => s_manager?.Validation;
+        public static InventoryService Inventory => s_manager?.Inventory;
+        public static EntitlementService Entitlements => s_manager?.Entitlements;
+
+        /// <summary>Current RevenueCat app user id. (Mã người dùng RevenueCat hiện tại.)</summary>
+        public static string AppUserId => s_manager?.AppUserId;
+
+        // ------------------------------------------------------------------ initialization
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            // Supports "Enter Play Mode Options" with domain reload disabled. (Hỗ trợ tắt domain reload.)
+            s_manager?.Dispose();
+            s_manager = null;
+            s_whenReady.Clear();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoInitialize()
+        {
+            if (s_manager != null) return;
+            var config = Resources.Load<IAPConfig>(IAPConfig.ResourcesPath);
+            if (config != null && config.autoInitialize) Initialize(config);
+        }
+
+        /// <summary>Initialize with Assets/Resources/TNGameIAPConfig.asset. (Khởi tạo với config trong Resources.)</summary>
+        public static void Initialize(Action<bool> onComplete = null)
+        {
+            var config = Resources.Load<IAPConfig>(IAPConfig.ResourcesPath);
+            if (config == null)
+            {
+                var error = new IAPError(IAPErrorCode.Configuration,
+                    "No IAPConfig found at Resources/" + IAPConfig.ResourcesPath + ". Create one with Tools > TNGame IAP > Settings.");
+                IAPLog.Error(error.Message);
+                SafeInvoke(InitializeFailed, error);
+                onComplete?.Invoke(false);
+                return;
+            }
+
+            Initialize(config, onComplete);
+        }
+
+        /// <summary>Initialize with a config (asset or built with IAPConfig.Create()). (Khởi tạo với config.)</summary>
+        public static void Initialize(IAPConfig config, Action<bool> onComplete = null, string appUserId = null)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            IAPLog.Level = config.logLevel;
+
+            if (s_manager != null && s_manager.Config == config && s_manager.State != IAPState.Failed)
+            {
+                s_manager.Initialize((ok, _) => onComplete?.Invoke(ok), appUserId);
+                return;
+            }
+
+            var store = StoreProviderRegistry.CreateFor(config, out var error);
+            if (store == null)
+            {
+                IAPLog.Error(error.Message);
+                SafeInvoke(InitializeFailed, error);
+                onComplete?.Invoke(false);
+                return;
+            }
+
+            Initialize(new IAPManager(config, store), onComplete, appUserId);
+        }
+
+        /// <summary>
+        /// Advanced: initialize with a custom manager (own store provider, storage or scheduler).
+        /// (Nâng cao: khởi tạo với manager tuỳ chỉnh.)
+        /// </summary>
+        public static void Initialize(IAPManager manager, Action<bool> onComplete = null, string appUserId = null)
+        {
+            if (manager == null) throw new ArgumentNullException(nameof(manager));
+            if (s_manager != null && s_manager != manager) s_manager.Dispose();
+            s_manager = manager;
+            Hook(manager);
+            manager.Initialize((ok, error) =>
+            {
+                if (ok)
+                {
+                    SafeInvoke(Initialized);
+                    var queued = s_whenReady.ToArray();
+                    s_whenReady.Clear();
+                    foreach (var a in queued) SafeInvoke(a);
+                }
+                else
+                {
+                    SafeInvoke(InitializeFailed, error);
+                }
+
+                onComplete?.Invoke(ok);
+            }, appUserId);
+        }
+
+        /// <summary>Run now if ready, otherwise right after initialization. (Chạy ngay nếu sẵn sàng, không thì sau khi khởi tạo.)</summary>
+        public static void WhenReady(Action action)
+        {
+            if (action == null) return;
+            if (IsInitialized) SafeInvoke(action);
+            else s_whenReady.Add(action);
+        }
+
+        public static Task<bool> InitializeAsync(IAPConfig config = null)
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            if (config == null) Initialize(ok => tcs.TrySetResult(ok));
+            else Initialize(config, ok => tcs.TrySetResult(ok));
+            return tcs.Task;
+        }
+
+        // ------------------------------------------------------------------ purchase (Thanh toán)
+
+        /// <summary>Buy a product by its game id. (Mua sản phẩm theo id.)</summary>
+        public static void Buy(string productId, Action<PurchaseResult> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(PurchaseResult.Fail(PurchaseStatus.NotInitialized, null, productId,
+                    new IAPError(IAPErrorCode.NotInitialized, "Call GameIAP.Initialize first (or enable Auto Initialize).")));
+                return;
+            }
+
+            s_manager.Purchase.Buy(productId, callback);
+        }
+
+        public static Task<PurchaseResult> BuyAsync(string productId)
+        {
+            var tcs = new TaskCompletionSource<PurchaseResult>();
+            Buy(productId, r => tcs.TrySetResult(r));
+            return tcs.Task;
+        }
+
+        /// <summary>Buy a package of a RevenueCat offering. (Mua package trong offering RevenueCat.)</summary>
+        public static void BuyPackage(string offeringId, string packageId, Action<PurchaseResult> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(PurchaseResult.Fail(PurchaseStatus.NotInitialized, null, packageId,
+                    new IAPError(IAPErrorCode.NotInitialized, "Call GameIAP.Initialize first.")));
+                return;
+            }
+
+            s_manager.Purchase.BuyPackage(offeringId, packageId, callback);
+        }
+
+        /// <summary>Restore purchases (put a Restore button in your shop on iOS). (Khôi phục giao dịch.)</summary>
+        public static void Restore(Action<RestoreResult> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(new RestoreResult(new IAPError(IAPErrorCode.NotInitialized, "Call GameIAP.Initialize first."), null, null));
+                return;
+            }
+
+            s_manager.Purchase.Restore(callback);
+        }
+
+        public static Task<RestoreResult> RestoreAsync()
+        {
+            var tcs = new TaskCompletionSource<RestoreResult>();
+            Restore(r => tcs.TrySetResult(r));
+            return tcs.Task;
+        }
+
+        public static bool IsPurchasing => s_manager != null && s_manager.Purchase.IsPurchasing;
+
+        // ------------------------------------------------------------------ products
+
+        public static ProductInfo GetProduct(string productId)
+        {
+            return s_manager?.GetProductInfo(productId);
+        }
+
+        public static IReadOnlyList<ProductInfo> Products => s_manager != null ? s_manager.Products : new ProductInfo[0];
+
+        /// <summary>Localized price, e.g. "$0.99" / "25.000 ₫"; fallback if not loaded. (Giá bản địa hoá.)</summary>
+        public static string GetPrice(string productId, string fallback = "")
+        {
+            var info = GetProduct(productId);
+            return info != null && !string.IsNullOrEmpty(info.PriceString) ? info.PriceString : fallback;
+        }
+
+        public static void GetOfferings(Action<IReadOnlyList<OfferingInfo>, IAPError> callback)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(new OfferingInfo[0], new IAPError(IAPErrorCode.NotInitialized, "Call GameIAP.Initialize first."));
+                return;
+            }
+
+            s_manager.GetOfferings(callback);
+        }
+
+        // ------------------------------------------------------------------ entitlements (Quyền lợi)
+
+        /// <summary>Is the VIP entitlement (IAPConfig.vipEntitlementId) active? (VIP có đang hoạt động?)</summary>
+        public static bool IsVip => s_manager != null && s_manager.Entitlements.IsVip;
+
+        public static bool HasEntitlement(string entitlementId)
+        {
+            return s_manager != null && s_manager.Entitlements.IsActive(entitlementId);
+        }
+
+        public static EntitlementStatus GetEntitlement(string entitlementId)
+        {
+            return s_manager?.Entitlements.Get(entitlementId);
+        }
+
+        /// <summary>Force a refresh from RevenueCat (e.g. when the shop opens). (Làm mới từ RevenueCat.)</summary>
+        public static void RefreshEntitlements(Action<bool> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(false);
+                return;
+            }
+
+            s_manager.RefreshCustomerInfo((ok, _) => callback?.Invoke(ok));
+        }
+
+        // ------------------------------------------------------------------ inventory (Kho đồ)
+
+        public static long GetItem(string itemId)
+        {
+            return s_manager?.Inventory.Get(itemId) ?? 0;
+        }
+
+        public static bool HasItem(string itemId, long amount = 1)
+        {
+            return s_manager != null && s_manager.Inventory.Has(itemId, amount);
+        }
+
+        public static void AddItem(string itemId, long amount)
+        {
+            s_manager?.Inventory.Add(itemId, amount);
+        }
+
+        public static bool TrySpendItem(string itemId, long amount)
+        {
+            return s_manager != null && s_manager.Inventory.TrySpend(itemId, amount);
+        }
+
+        /// <summary>Owns a non-consumable product (e.g. "remove_ads")? (Đã sở hữu sản phẩm vĩnh viễn?)</summary>
+        public static bool OwnsProduct(string productId)
+        {
+            return s_manager != null && s_manager.Inventory.OwnsProduct(productId);
+        }
+
+        // ------------------------------------------------------------------ validation (Xác minh)
+
+        /// <summary>Add your own validator (e.g. backend check). (Thêm validator riêng, ví dụ kiểm tra từ server.)</summary>
+        public static void AddValidator(IPurchaseValidator validator)
+        {
+            if (s_manager == null) throw new InvalidOperationException("Initialize GameIAP before adding validators.");
+            s_manager.Validation.AddValidator(validator);
+        }
+
+        // ------------------------------------------------------------------ user
+
+        public static void LogIn(string appUserId, Action<bool> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(false);
+                return;
+            }
+
+            s_manager.LogIn(appUserId, (ok, _) => callback?.Invoke(ok));
+        }
+
+        public static void LogOut(Action<bool> callback = null)
+        {
+            if (s_manager == null)
+            {
+                callback?.Invoke(false);
+                return;
+            }
+
+            s_manager.LogOut((ok, _) => callback?.Invoke(ok));
+        }
+
+        // ------------------------------------------------------------------ internals
+
+        private static void Hook(IAPManager manager)
+        {
+            manager.Purchase.PurchaseCompleted += r => SafeInvoke(PurchaseCompleted, r);
+            manager.Inventory.ItemChanged += (id, value) =>
+            {
+                try
+                {
+                    InventoryChanged?.Invoke(id, value);
+                }
+                catch (Exception e)
+                {
+                    IAPLog.Exception(e, "InventoryChanged");
+                }
+            };
+            manager.Entitlements.Changed += list => SafeInvoke(EntitlementsChanged, list);
+            manager.ProductsUpdated += list => SafeInvoke(ProductsUpdated, list);
+        }
+
+        private static void SafeInvoke(Action action)
+        {
+            if (action == null) return;
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                IAPLog.Exception(e, "GameIAP");
+            }
+        }
+
+        private static void SafeInvoke<T>(Action<T> action, T arg)
+        {
+            if (action == null) return;
+            try
+            {
+                action(arg);
+            }
+            catch (Exception e)
+            {
+                IAPLog.Exception(e, "GameIAP");
+            }
+        }
+    }
+}
