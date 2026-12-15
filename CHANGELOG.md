@@ -8,6 +8,11 @@ All notable changes to this package are documented here. (Mọi thay đổi đá
 - GitHub Actions: `ci.yml` (package checks, Unity Edit Mode tests on 2022.3 and 6000.0 with and without RevenueCat) and `release.yml` (GitHub Release from the `CHANGELOG` on tag push). (Workflow CI và phát hành.)
 - Store Mode switch `Auto | Mock | RevenueCat` at the top of the config inspector and in `Tools > TNGame IAP > Store Mode`. (Nút chuyển Store Mode ở đầu inspector và trong menu Tools.)
 - Config inspector shows which store the Editor and the next build will use, and warns when that build would fail (Mock in release, missing SDK, empty API key). (Inspector hiện store mà Editor và bản build sẽ dùng, cảnh báo khi build sẽ lỗi.)
+- **Reward types**: each reward picks `Item` (stacks), `Unlock` (forever, no stacking), `Timed` (duration, buying again extends) or `Custom` (your code, with a Data text). Factories `Reward.Item / Unlock / Timed / Custom`. Old assets load as `Item`. (Loại phần thưởng: cộng dồn, mở khoá, có thời hạn, tuỳ chỉnh. Asset cũ tự thành Item.)
+- `GameIAP.SetCustomRewardHandler`: Custom rewards are queued (persisted) until a handler is set, so none is lost. (Phần thưởng Custom được giữ lại tới khi có handler.)
+- `GameIAP.HasTimed`, `GetTimeLeft`, `AddTime`; `RewardGrant.Type`, `Duration`, `Data`, `ProductId`. (API cho phần thưởng có thời hạn.)
+- Rewards inspector shows only the fields of the chosen type, a duration editor (days / hours / minutes) and a hint on how to check it in code. (Inspector chỉ hiện ô cần thiết, kèm gợi ý code.)
+- Sample `CustomRewardExample`. (Sample mới.)
 
 ### Changed, breaking (Thay đổi, không tương thích ngược)
 - **VIP is set per product**: tick **Is Vip** (`ProductDefinition.isVip`) and buying that product makes `GameIAP.IsVip` true, forever for Non-Consumable and while active for Subscription. No RevenueCat entitlement needed. Builders `AddVipSubscription`, `AddVipLifetime`; event `GameIAP.VipChanged`; `GameIAP.VipEntitlementId` for server-granted VIP. (VIP đặt theo từng gói: tick Is Vip, mua là `IsVip` = true, không cần entitlement.)

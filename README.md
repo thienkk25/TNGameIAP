@@ -85,7 +85,7 @@ RevenueCat handles store communication, receipt validation and entitlement state
 
 - **One-line API**: `GameIAP.Buy("id")`, with callbacks, `async/await` or global events. *(API một dòng: callback, async/await hoặc sự kiện toàn cục.)*
 - **Zero-code setup**: `Tools ▸ TNGame IAP ▸ Settings` creates the config with sample products, and it auto-initializes on start. *(Cấu hình không cần code, tự khởi tạo khi chạy.)*
-- **Three product types**: Consumable, Non-Consumable, Subscription. Rewards and entitlements are configured per product. *(Ba loại sản phẩm, cấu hình thưởng và quyền lợi theo từng sản phẩm.)*
+- **Three product types**: Consumable, Non-Consumable, Subscription, each with optional rewards: `Item`, `Unlock`, `Timed` or `Custom` (your code). *(Ba loại sản phẩm, mỗi loại có phần thưởng tuỳ chọn: cộng dồn, mở khoá, có thời hạn hoặc tuỳ chỉnh.)*
 - **Exactly-once delivery**: a transaction ledger means a purchase is never granted twice, even after a crash. *(Trao đúng một lần: không bao giờ trao trùng, kể cả khi crash.)*
 - **Recovery**: consumables that were paid but not delivered (crash, approved pending payment) are granted on the next sync. *(Trao lại giao dịch bị sót.)*
 - **Offline VIP**: the last entitlement state is cached and expiry is checked locally. *(VIP offline: cache trạng thái và kiểm tra hết hạn tại máy.)*
@@ -222,7 +222,7 @@ Mapping between RevenueCat and `IAPConfig` *(Liên hệ giữa RevenueCat và `I
 | Product identifier (store id) | `id` or `appleProductId` / `googleProductId` |
 | Entitlement identifier | `entitlementId` (optional · tuỳ chọn) |
 | (no equivalent / không có) | `isVip` (makes `GameIAP.IsVip` true · bật `GameIAP.IsVip`) |
-| (no equivalent / không có) | `rewards` (inventory items given by the game · vật phẩm game trao) |
+| (no equivalent / không có) | `rewards` (items, unlocks, timed boosts, custom · vật phẩm, mở khoá, có thời hạn, tuỳ chỉnh) |
 | Offering / Package | `GameIAP.GetOfferings` / `GameIAP.BuyPackage` |
 
 > Google subscriptions are reported as `productId:basePlanId`. TNGame IAP matches them to `productId` automatically.
@@ -348,7 +348,7 @@ GameIAP.Initialize(config);
 | `appleProductId` / `googleProductId` | Optional per-store id. *(Id riêng cho từng store, tuỳ chọn.)* |
 | `isVip` | Tick it and buying this product makes `GameIAP.IsVip` true: forever for Non-Consumable, while active for Subscription. Not for Consumable. *(Tick thì mua sản phẩm này `GameIAP.IsVip` = true: vĩnh viễn với Non-Consumable, trong thời hạn với Subscription.)* |
 | `entitlementId` | Optional. RevenueCat entitlement unlocked by this product, e.g. `no_ads`, checked with `GameIAP.HasEntitlement`. Not needed for VIP. *(Tuỳ chọn. Quyền lợi RevenueCat mà sản phẩm mở khoá, kiểm tra bằng `HasEntitlement`. VIP không cần.)* |
-| `rewards` | Items added to the inventory per purchase, e.g. `gem × 100`. *(Vật phẩm cộng vào kho mỗi lần mua.)* |
+| `rewards` | Optional. What the player gets per purchase: `Item`, `Unlock`, `Timed` or `Custom`, see [8.7](#87-inventory-and-rewards-kho-đồ-và-phần-thưởng). *(Tuỳ chọn. Người chơi nhận gì mỗi lần mua, xem 8.7.)* |
 | `mockPrice` | Price label used by the Mock store. *(Giá hiển thị cho Mock store.)* |
 
 At the top, the inspector has a **Store Mode switch: `Auto | Mock | RevenueCat`** (also in `Tools ▸ TNGame IAP ▸ Store Mode`), and shows **which store is used** in the Editor and in the next build (active build target, *Development Build* ticked or not), and warns when that build would fail: Mock in a release build, RevenueCat SDK missing, or the API key for that platform empty. Change `storeMode` and the box updates at once.
@@ -385,7 +385,7 @@ GameIAP.Buy("gems_100", result =>
         case PurchaseStatus.Success:
             // Rewards are ALREADY in the inventory. Just show feedback.
             // (Phần thưởng ĐÃ được cộng vào kho, chỉ cần hiển thị thông báo.)
-            foreach (var r in result.GrantedRewards) Debug.Log($"+{r.amount} {r.itemId}");
+            foreach (var r in result.GrantedRewards) Debug.Log("+" + r);   // "gem x100", "unlock skin_dragon", "xp_x2 +1d"
             break;
 
         case PurchaseStatus.Cancelled:
@@ -485,7 +485,40 @@ GameIAP.RefreshEntitlements();   // force a sync, e.g. when the shop opens (đ�
 No code: add **IAP Entitlement Gate**, leave `Entitlement Id` empty for VIP (or set `no_ads`…), and fill `Show When Active` (VIP badge) / `Show When Inactive` (banner ad, "Go VIP" button).
 *(Không cần code: thêm **IAP Entitlement Gate**, để trống `Entitlement Id` cho VIP (hoặc đặt `no_ads`…), rồi điền `Show When Active` (huy hiệu VIP) / `Show When Inactive` (banner, nút "Lên VIP").)*
 
-### 8.7 Inventory (Kho đồ)
+### 8.7 Inventory and rewards (Kho đồ và phần thưởng)
+
+Each product can give **any number of rewards** (none, one, or a bundle). Pick a **Type** per reward; the inspector only shows the fields that type needs, with a hint on how to check it in code.
+*(Mỗi sản phẩm có thể có **bao nhiêu phần thưởng cũng được**: không có, một, hoặc cả gói. Chọn **Type** cho từng phần thưởng; inspector chỉ hiện các ô cần cho loại đó, kèm gợi ý cách kiểm tra trong code.)*
+
+| Type | Fields (Ô) | What it does (Làm gì) | Check in code (Kiểm tra) |
+|---|---|---|---|
+| `Item` | Item Id, Amount | Adds Amount every purchase: gems, coins, lives. *(Cộng dồn mỗi lần mua.)* | `GameIAP.GetItem("gem")` |
+| `Unlock` | Unlock Id | Unlocks forever, never stacks: skin, character, level pack. *(Mở khoá vĩnh viễn, không cộng dồn.)* | `GameIAP.HasItem("skin_dragon")` |
+| `Timed` | Timed Id, Duration (d/h/m) | Active for a time, buying again adds time: 2x XP, season pass, no-ads 7 days. *(Có thời hạn, mua tiếp thì cộng thêm thời gian.)* | `GameIAP.HasTimed("xp_x2")`, `GetTimeLeft` |
+| `Custom` | Reward Id, Data | Calls **your code** with any data: unlock a hero, open a popup, call your server. *(Gọi **code của bạn** kèm dữ liệu tuỳ ý.)* | `GameIAP.SetCustomRewardHandler` |
+
+Example bundle `starter_pack` *(Ví dụ gói khởi đầu)*: `Item gem × 300` + `Unlock skin_dragon` + `Timed xp_x2 1d` + `Custom hero = hero_02`.
+
+```csharp
+// Custom rewards: register in Awake. Rewards delivered before a handler exists are kept (even across restarts)
+// and handed over once it is set, so none is lost.
+// (Đăng ký trong Awake. Phần thưởng đến trước khi có handler được giữ lại, kể cả khi tắt game, rồi giao sau, không bị mất.)
+void Awake()
+{
+    GameIAP.SetCustomRewardHandler(reward =>
+    {
+        if (reward.ItemId == "hero") HeroManager.Unlock(reward.Data);   // Data = "hero_02"
+    });
+}
+
+// Timed rewards (Phần thưởng có thời hạn)
+if (GameIAP.HasTimed("xp_x2")) xp *= 2;
+timerLabel.text = GameIAP.GetTimeLeft("xp_x2").ToString(@"hh\:mm\:ss");
+GameIAP.AddTime("xp_x2", TimeSpan.FromHours(1));   // e.g. a quest reward (ví dụ thưởng nhiệm vụ)
+```
+
+Every reward is delivered **exactly once** per purchase, whatever its type. Full example: `Samples~/QuickStart/CustomRewardExample.cs`.
+*(Mọi phần thưởng được trao **đúng một lần** cho mỗi giao dịch, dù là loại nào.)*
 
 ```csharp
 long gems = GameIAP.GetItem("gem");
@@ -562,8 +595,12 @@ GameIAP.WhenReady(() => shopButton.interactable = true);
 ```csharp
 var config = IAPConfig.Create()
     .WithApiKeys("appl_XXXX", "goog_XXXX")
-    .AddConsumable("gems_100", new Reward("gem", 100))
-    .AddConsumable("starter_pack", new Reward("gem", 500), new Reward("coin", 5000))
+    .AddConsumable("gems_100", Reward.Item("gem", 100))
+    .AddConsumable("starter_pack",
+        Reward.Item("gem", 500),
+        Reward.Unlock("skin_dragon"),
+        Reward.Timed("xp_x2", TimeSpan.FromHours(24)),
+        Reward.Custom("hero", "hero_02"))
     .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
     .AddVipSubscription("vip_monthly")       // Is Vip, while active (VIP trong thời hạn)
     .AddVipSubscription("vip_yearly")
@@ -710,7 +747,9 @@ python3 .github/scripts/check_package.py
 | `HasEntitlement(id)`, `GetEntitlement(id)`, `RefreshEntitlements(cb)` | Entitlements. *(Quyền lợi.)* |
 | `GetItem`, `HasItem`, `AddItem`, `TrySpendItem`, `OwnsProduct` | Inventory. *(Kho đồ.)* |
 | `AddValidator`, `RemoveValidator` | Extra validation, callable before init. *(Xác minh bổ sung, gọi được trước khi khởi tạo.)* |
-| `SetRewardHandler(IRewardHandler)` | Route rewards to your economy, callable before init. *(Chuyển thưởng sang kinh tế riêng.)* |
+| `SetRewardHandler(IRewardHandler)` | Route Item / Unlock / Timed rewards to your economy, callable before init. *(Chuyển thưởng sang kinh tế riêng.)* |
+| `SetCustomRewardHandler(Action<RewardGrant>)` | Receive Custom rewards; queued until set. *(Nhận phần thưởng Custom; được giữ lại tới khi đặt handler.)* |
+| `HasTimed(id)`, `GetTimeLeft(id)`, `AddTime(id, duration)` | Timed rewards. *(Phần thưởng có thời hạn.)* |
 | `AddEntitlementProvider`, `RemoveEntitlementProvider` | Entitlements from your server. *(Quyền lợi từ server.)* |
 | `CustomStorage` | Storage used when GameIAP creates its manager. *(Lưu trữ tuỳ chỉnh.)* |
 | `PendingDeliveries`, `RetryPendingDeliveries(cb)` | Paid but not delivered purchases. *(Giao dịch đã trả tiền nhưng chưa trao.)* |
@@ -723,7 +762,7 @@ python3 .github/scripts/check_package.py
 |---|---|
 | `PurchaseService` | `Buy`, `BuyPackage`, `Restore`, `IsPurchasing`, `GetPendingDeliveries`, `RetryPendingDeliveries`, events `PurchaseStarted`, `PurchaseCompleted` |
 | `ValidationService` | `AddValidator`, `RemoveValidator`, `ClearValidators`, `UseBuiltInValidator` |
-| `InventoryService` | `Get`, `Has`, `Add`, `TrySpend`, `Set`, `All`, `OwnsProduct`, `ApplyServerBalances`, `RewardHandler`, `ResetLocalData`, events `ItemChanged`, `RewardGranted` |
+| `InventoryService` | `Get`, `Has`, `Add`, `TrySpend`, `Set`, `All`, `OwnsProduct`, `HasTimed`, `GetTimeLeft`, `GetExpiration`, `AddTime`, `CustomRewardHandler`, `PendingCustomRewards`, `ApplyServerBalances`, `RewardHandler`, `ResetLocalData`, events `ItemChanged`, `RewardGranted` |
 | `EntitlementService` | `IsActive`, `Get`, `GetFromSource`, `All`, `Active`, `SetExternal`, `ClearExternal`, `ExternalSources`, `LastSyncUtc`, `IsFromCache`, `CheckExpirations`, `ClearCache`, events `Changed`, `EntitlementChanged` |
 
 ### Main types (Kiểu dữ liệu chính)
@@ -950,9 +989,15 @@ If your game already has a local wallet / save system, route rewards there. The 
 ```csharp
 public class MyEconomy : IRewardHandler
 {
+    // Item, Unlock and Timed rewards; Custom rewards go to SetCustomRewardHandler. (Custom đi tới SetCustomRewardHandler.)
     public void Grant(RewardGrant g)
     {
-        Wallet.Add(g.ItemId, g.Amount);   // your code (code của bạn)
+        switch (g.Type)                                    // your code (code của bạn)
+        {
+            case RewardType.Item:   Wallet.Add(g.ItemId, g.Amount); break;
+            case RewardType.Unlock: Wallet.Unlock(g.ItemId); break;
+            case RewardType.Timed:  Boosts.Extend(g.ItemId, g.Duration); break;
+        }
         SaveSystem.Save();
     }
 }

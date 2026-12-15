@@ -17,32 +17,109 @@ namespace TNGame.IAP
         Subscription = 2
     }
 
+    /// <summary>What a reward does when the product is bought. (Phần thưởng làm gì khi mua sản phẩm.)</summary>
+    public enum RewardType
+    {
+        /// <summary>Adds Amount to the item balance, e.g. 100 gems. (Cộng dồn số lượng, ví dụ 100 kim cương.)</summary>
+        Item = 0,
+
+        /// <summary>Unlocks the item forever (balance 1), never stacks, e.g. a skin. (Mở khoá vĩnh viễn, không cộng dồn, ví dụ skin.)</summary>
+        Unlock = 1,
+
+        /// <summary>Active for a duration, buying again extends it, e.g. 2x XP 24h. (Có thời hạn, mua tiếp thì cộng thêm thời gian.)</summary>
+        Timed = 2,
+
+        /// <summary>Calls your code (GameIAP.SetCustomRewardHandler) with Item Id and Data. (Gọi code của bạn kèm Id và Data.)</summary>
+        Custom = 3
+    }
+
     /// <summary>
-    /// An item given to the player when a product is purchased.
-    /// (Vật phẩm trao cho người chơi khi mua sản phẩm.)
+    /// What the player gets when a product is purchased. Optional: a product can have no reward
+    /// (e.g. VIP or entitlement only), one, or many (a bundle).
+    /// (Thứ người chơi nhận khi mua. Tuỳ chọn: sản phẩm có thể không có, có một, hoặc nhiều phần thưởng.)
+    /// <code>
+    /// Reward.Item("gem", 100)                        // +100 gem
+    /// Reward.Unlock("skin_dragon")                   // unlock forever (mở khoá vĩnh viễn)
+    /// Reward.Timed("xp_x2", TimeSpan.FromHours(24))  // active 24h (có hiệu lực 24 giờ)
+    /// Reward.Custom("hero", "hero_02")               // your code decides (code của bạn tự xử lý)
+    /// </code>
     /// </summary>
     [Serializable]
     public sealed class Reward
     {
-        [Tooltip("Inventory item id, e.g. \"gem\", \"coin\", \"no_ads\". (Mã vật phẩm trong kho.)")]
+        [Tooltip("Item: add amount. Unlock: own forever. Timed: active for a duration. Custom: call your code. " +
+                 "(Item: cộng dồn. Unlock: mở khoá vĩnh viễn. Timed: có thời hạn. Custom: gọi code của bạn.)")]
+        public RewardType type = RewardType.Item;
+
+        [Tooltip("Item / reward id, e.g. \"gem\", \"skin_dragon\", \"xp_x2\". (Mã vật phẩm / phần thưởng.)")]
         public string itemId;
 
-        [Tooltip("Amount granted per purchase. (Số lượng trao mỗi lần mua.)")]
+        [Tooltip("Item: amount added per purchase. (Số lượng cộng mỗi lần mua.)")]
         public long amount = 1;
+
+        [Tooltip("Timed: minutes added per purchase (1440 = 1 day). (Số phút cộng thêm mỗi lần mua, 1440 = 1 ngày.)")]
+        public long durationMinutes = 1440;
+
+        [Tooltip("Custom: any text passed to your handler, e.g. a hero id or JSON. (Dữ liệu tuỳ ý gửi cho handler của bạn.)")]
+        public string data;
 
         public Reward()
         {
         }
 
+        /// <summary>Item reward, same as <see cref="Item"/>. (Phần thưởng cộng dồn.)</summary>
         public Reward(string itemId, long amount)
         {
             this.itemId = itemId;
             this.amount = amount;
         }
 
+        public static Reward Item(string itemId, long amount) => new Reward(itemId, amount);
+
+        public static Reward Unlock(string itemId) => new Reward { type = RewardType.Unlock, itemId = itemId, amount = 1 };
+
+        public static Reward Timed(string itemId, TimeSpan duration) =>
+            new Reward { type = RewardType.Timed, itemId = itemId, durationMinutes = (long)Math.Ceiling(duration.TotalMinutes) };
+
+        public static Reward Custom(string rewardId, string data = null) => new Reward { type = RewardType.Custom, itemId = rewardId, data = data };
+
+        public TimeSpan Duration => TimeSpan.FromMinutes(Math.Max(0, durationMinutes));
+
+        internal bool IsValid
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(itemId)) return false;
+                switch (type)
+                {
+                    case RewardType.Item: return amount > 0;
+                    case RewardType.Timed: return durationMinutes > 0;
+                    default: return true;
+                }
+            }
+        }
+
+        internal Reward Clone()
+        {
+            return new Reward { type = type, itemId = itemId, amount = amount, durationMinutes = durationMinutes, data = data };
+        }
+
         public override string ToString()
         {
-            return itemId + " x" + amount;
+            switch (type)
+            {
+                case RewardType.Unlock: return "unlock " + itemId;
+                case RewardType.Timed: return itemId + " +" + FormatDuration(Duration);
+                case RewardType.Custom: return "custom " + itemId + (string.IsNullOrEmpty(data) ? string.Empty : " (" + data + ")");
+                default: return itemId + " x" + amount;
+            }
+        }
+
+        internal static string FormatDuration(TimeSpan d)
+        {
+            if (d.TotalMinutes < 60) return (int)d.TotalMinutes + "m";
+            if (d.TotalHours < 24) return d.Minutes == 0 ? (int)d.TotalHours + "h" : (int)d.TotalHours + "h" + d.Minutes + "m";
+            return d.Hours == 0 ? (int)d.TotalDays + "d" : (int)d.TotalDays + "d" + d.Hours + "h";
         }
     }
 
@@ -74,7 +151,8 @@ namespace TNGame.IAP
                  "(Tuỳ chọn. Quyền lợi RevenueCat mà sản phẩm mở khoá. VIP không cần ô này, chỉ cần tick Is Vip.)")]
         public string entitlementId;
 
-        [Tooltip("Items added to the inventory on purchase. (Vật phẩm cộng vào kho khi mua.)")]
+        [Tooltip("Optional. What the player gets per purchase: items, unlocks, timed boosts or custom rewards. " +
+                 "(Tuỳ chọn. Người chơi nhận gì mỗi lần mua: vật phẩm, mở khoá, có thời hạn hoặc tuỳ chỉnh.)")]
         public List<Reward> rewards = new List<Reward>();
 
         [Tooltip("Price label shown by the Mock store in the Editor. (Giá hiển thị khi dùng Mock store.)")]

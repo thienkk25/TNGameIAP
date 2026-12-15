@@ -21,11 +21,23 @@ namespace TNGame.IAP.Samples
             GameIAP.SetRewardHandler(null);
         }
 
+        // Item, Unlock and Timed rewards come here; Custom rewards go to GameIAP.SetCustomRewardHandler.
+        // (Phần thưởng Item, Unlock, Timed đến đây; Custom đi tới GameIAP.SetCustomRewardHandler.)
         public void Grant(RewardGrant grant)
         {
-            // Replace with your own code, e.g. MyWallet.Add(grant.ItemId, grant.Amount); MySave.Flush();
-            // (Thay bằng code của bạn.)
-            Debug.Log("Give " + grant.Amount + " " + grant.ItemId + " from " + grant.Product.id + " (" + grant.Source + ")");
+            // Replace with your own code. (Thay bằng code của bạn.)
+            switch (grant.Type)
+            {
+                case RewardType.Item:
+                    Debug.Log("MyWallet.Add(" + grant.ItemId + ", " + grant.Amount + ")");
+                    break;
+                case RewardType.Unlock:
+                    Debug.Log("MySave.Unlock(" + grant.ItemId + ")");
+                    break;
+                case RewardType.Timed:
+                    Debug.Log("MyBoosts.Extend(" + grant.ItemId + ", " + grant.Duration + ")");
+                    break;
+            }
         }
     }
 }

@@ -194,8 +194,9 @@ namespace TNGame.IAP
                 if (p.type == ProductType.Consumable && p.HasEntitlement)
                     problems.Add("Consumable \"" + p.id + "\" has an entitlement id; RevenueCat entitlements should use non-consumables or subscriptions.");
 
-                if (p.type != ProductType.Subscription && !p.HasEntitlement && (p.rewards == null || p.rewards.Count == 0))
-                    problems.Add("Product \"" + p.id + "\" gives nothing (no rewards and no entitlement).");
+                if (p.type != ProductType.Subscription && !p.HasEntitlement && !(p.isVip && p.type == ProductType.NonConsumable) &&
+                    (p.rewards == null || p.rewards.Count == 0))
+                    problems.Add("Product \"" + p.id + "\" gives nothing: add a reward, tick Is Vip or set an entitlement id.");
 
                 if (p.rewards != null)
                 {
@@ -203,8 +204,10 @@ namespace TNGame.IAP
                     {
                         if (r == null || string.IsNullOrWhiteSpace(r.itemId))
                             problems.Add("Product \"" + p.id + "\" has a reward without item id.");
-                        else if (r.amount <= 0)
+                        else if (r.type == RewardType.Item && r.amount <= 0)
                             problems.Add("Product \"" + p.id + "\" reward \"" + r.itemId + "\" must have amount > 0.");
+                        else if (r.type == RewardType.Timed && r.durationMinutes <= 0)
+                            problems.Add("Product \"" + p.id + "\" timed reward \"" + r.itemId + "\" must have a duration > 0.");
                     }
                 }
             }

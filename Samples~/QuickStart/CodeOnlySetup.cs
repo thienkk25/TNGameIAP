@@ -14,7 +14,13 @@ namespace TNGame.IAP.Samples
             var config = IAPConfig.Create()
                 .WithApiKeys("appl_XXXXXXXX", "goog_XXXXXXXX")
                 .AddConsumable("gems_100", new Reward("gem", 100))
-                .AddConsumable("gems_500", new Reward("gem", 500), new Reward("coin", 1000))
+                .AddConsumable("gems_500", Reward.Item("gem", 500), Reward.Item("coin", 1000))
+                // Bundle: items + unlock + 24h boost + your own code (Gói: vật phẩm + mở khoá + boost 24h + code riêng)
+                .AddConsumable("starter_pack",
+                    Reward.Item("gem", 300),
+                    Reward.Unlock("skin_dragon"),
+                    Reward.Timed("xp_x2", System.TimeSpan.FromHours(24)),
+                    Reward.Custom("hero", "hero_02"))
                 .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
                 .AddVipSubscription("vip_monthly")   // VIP while active (VIP trong thời hạn)
                 .AddVipSubscription("vip_yearly")

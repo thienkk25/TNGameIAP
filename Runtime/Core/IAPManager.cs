@@ -66,7 +66,7 @@ namespace TNGame.IAP
             Storage = storage ?? new PlayerPrefsStorage();
             Scheduler = scheduler ?? IAPRunner.Instance;
 
-            Inventory = new InventoryService(Storage, clock);
+            Inventory = new InventoryService(Storage, clock) { ProductLookup = config.FindProduct, CustomFlushEnabled = false };
             Entitlements = new EntitlementService(Storage, clock);
             Validation = new ValidationService(config, Scheduler);
             Purchase = new PurchaseService(this);
@@ -116,6 +116,8 @@ namespace TNGame.IAP
                     FetchExternalEntitlements(() => RefreshProducts((ok, productError) =>
                     {
                         State = IAPState.Ready;
+                        Inventory.CustomFlushEnabled = true;
+                        Inventory.FlushPendingCustom();
                         if (Customer != null) ApplyCustomer(Customer, true);
                         FinishInit(null);
                     }));

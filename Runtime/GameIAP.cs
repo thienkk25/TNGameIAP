@@ -20,6 +20,7 @@ namespace TNGame.IAP
         private static readonly List<IPurchaseValidator> s_validators = new List<IPurchaseValidator>();
         private static readonly List<IEntitlementProvider> s_entitlementProviders = new List<IEntitlementProvider>();
         private static IRewardHandler s_rewardHandler;
+        private static Action<RewardGrant> s_customRewardHandler;
 
         // ------------------------------------------------------------------ events (survive re-initialization)
 
@@ -71,6 +72,7 @@ namespace TNGame.IAP
             s_validators.Clear();
             s_entitlementProviders.Clear();
             s_rewardHandler = null;
+            s_customRewardHandler = null;
             CustomStorage = null;
         }
 
@@ -299,6 +301,24 @@ namespace TNGame.IAP
             return s_manager != null && s_manager.Inventory.Has(itemId, amount);
         }
 
+        /// <summary>Timed reward still active, e.g. HasTimed("xp_x2"). (Phần thưởng có thời hạn còn hiệu lực.)</summary>
+        public static bool HasTimed(string itemId)
+        {
+            return s_manager != null && s_manager.Inventory.HasTimed(itemId);
+        }
+
+        /// <summary>Time left of a timed reward, zero when expired. (Thời gian còn lại, 0 nếu hết hạn.)</summary>
+        public static TimeSpan GetTimeLeft(string itemId)
+        {
+            return s_manager?.Inventory.GetTimeLeft(itemId) ?? TimeSpan.Zero;
+        }
+
+        /// <summary>Add time to a timed reward, e.g. from a quest. (Cộng thêm thời gian, ví dụ thưởng nhiệm vụ.)</summary>
+        public static void AddTime(string itemId, TimeSpan duration)
+        {
+            s_manager?.Inventory.AddTime(itemId, duration);
+        }
+
         public static void AddItem(string itemId, long amount)
         {
             s_manager?.Inventory.Add(itemId, amount);
@@ -353,6 +373,24 @@ namespace TNGame.IAP
         }
 
         /// <summary>
+        /// Receives rewards of type Custom (Item Id + Data from the config), e.g. unlock a hero, open a popup, call your server.
+        /// Call it in Awake. Custom rewards delivered before a handler is set are kept and handed over later, so none is lost.
+        /// (Nhận phần thưởng loại Custom (Item Id + Data trong config), ví dụ mở khoá nhân vật, mở popup, gọi server.
+        /// Gọi trong Awake. Phần thưởng đến trước khi có handler được giữ lại và giao sau, không bị mất.)
+        /// <code>
+        /// GameIAP.SetCustomRewardHandler(reward =&gt;
+        /// {
+        ///     if (reward.ItemId == "hero") HeroManager.Unlock(reward.Data);
+        /// });
+        /// </code>
+        /// </summary>
+        public static void SetCustomRewardHandler(Action<RewardGrant> handler)
+        {
+            s_customRewardHandler = handler;
+            if (s_manager != null) s_manager.Inventory.CustomRewardHandler = handler;
+        }
+
+        /// <summary>
         /// Add an entitlement source such as your server (VIP from events, gifts...). Can be called before initialization.
         /// (Thêm nguồn quyền lợi như server của bạn. Gọi được trước khi khởi tạo.)
         /// </summary>
@@ -392,6 +430,7 @@ namespace TNGame.IAP
             foreach (var v in s_validators) manager.Validation.AddValidator(v);
             foreach (var p in s_entitlementProviders) manager.AddEntitlementProvider(p);
             if (s_rewardHandler != null) manager.Inventory.RewardHandler = s_rewardHandler;
+            if (s_customRewardHandler != null) manager.Inventory.CustomRewardHandler = s_customRewardHandler;
         }
 
         // ------------------------------------------------------------------ user
