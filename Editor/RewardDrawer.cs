@@ -22,13 +22,58 @@ namespace TNGame.IAP.Editor
         private static readonly GUIContent DataLabel = new GUIContent("Data",
             "Any text passed to your handler, e.g. a hero id or JSON. (Dữ liệu tuỳ ý gửi cho handler, ví dụ id nhân vật hoặc JSON.)");
 
+        private static GUIStyle s_hintStyle;
+
+        // Width of the hint area from the last repaint, used to size the wrapped text. (Độ rộng vùng gợi ý lần vẽ trước.)
+        private float _hintWidth;
+
         private static float Line => EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing;
+
+        private static GUIStyle HintStyle
+        {
+            get
+            {
+                if (s_hintStyle == null)
+                    s_hintStyle = new GUIStyle(EditorStyles.miniLabel) { wordWrap = true, padding = new RectOffset(2, 2, 1, 2) };
+                return s_hintStyle;
+            }
+        }
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
             var type = (RewardType)property.FindPropertyRelative("type").enumValueIndex;
-            var lines = type == RewardType.Unlock ? 3 : 4; // type, id, [value], hint
-            return lines * Line;
+            var fieldLines = type == RewardType.Unlock ? 2 : 3; // type, id, [value]
+            var width = _hintWidth > 1f ? _hintWidth : EditorGUIUtility.currentViewWidth - 90f;
+            return fieldLines * Line + HintHeight(Hint(property), width) + EditorGUIUtility.standardVerticalSpacing;
+        }
+
+        private static float HintHeight(string hint, float width)
+        {
+            return HintStyle.CalcHeight(new GUIContent(hint), Mathf.Max(60f, width));
+        }
+
+        /// <summary>Two lines: what it does, then how to check it in code. (Dòng 1: làm gì. Dòng 2: kiểm tra bằng code.)</summary>
+        private static string Hint(SerializedProperty property)
+        {
+            var id = property.FindPropertyRelative("itemId").stringValue;
+            if (string.IsNullOrEmpty(id)) id = "?";
+
+            switch ((RewardType)property.FindPropertyRelative("type").enumValueIndex)
+            {
+                case RewardType.Unlock:
+                    return "Unlocks \"" + id + "\" forever, buying again does not stack.\n" +
+                           "Check: GameIAP.HasItem(\"" + id + "\")";
+                case RewardType.Timed:
+                    var duration = System.TimeSpan.FromMinutes(System.Math.Max(0, property.FindPropertyRelative("durationMinutes").longValue));
+                    return "\"" + id + "\" is active for " + Reward.FormatDuration(duration) + ", buying again adds time.\n" +
+                           "Check: GameIAP.HasTimed(\"" + id + "\"), GameIAP.GetTimeLeft(\"" + id + "\")";
+                case RewardType.Custom:
+                    return "Calls your code with reward.ItemId = \"" + id + "\" and reward.Data.\n" +
+                           "Register: GameIAP.SetCustomRewardHandler(reward => ...) in Awake";
+                default:
+                    return "Adds " + property.FindPropertyRelative("amount").longValue + " \"" + id + "\" every purchase.\n" +
+                           "Check: GameIAP.GetItem(\"" + id + "\")";
+            }
         }
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
@@ -47,39 +92,43 @@ namespace TNGame.IAP.Editor
 
             row.y += Line;
             EditorGUI.PropertyField(row, idProp, IdLabel(type));
-            var id = string.IsNullOrEmpty(idProp.stringValue) ? "?" : idProp.stringValue;
 
-            string hint;
             switch (type)
             {
                 case RewardType.Unlock:
-                    hint = "Unlocks \"" + id + "\" forever, no stacking. Check: GameIAP.HasItem(\"" + id + "\")";
                     break;
 
                 case RewardType.Timed:
                     row.y += Line;
                     DrawDuration(row, durationProp);
-                    hint = "\"" + id + "\" active for " + Reward.FormatDuration(System.TimeSpan.FromMinutes(durationProp.longValue)) +
-                           ", buying again adds time. Check: GameIAP.HasTimed(\"" + id + "\")";
                     break;
 
                 case RewardType.Custom:
                     row.y += Line;
                     EditorGUI.PropertyField(row, dataProp, DataLabel);
-                    hint = "Sent to GameIAP.SetCustomRewardHandler: reward.ItemId = \"" + id + "\", reward.Data";
                     break;
 
                 default:
                     row.y += Line;
                     EditorGUI.PropertyField(row, amountProp, AmountLabel);
-                    hint = "Adds " + amountProp.longValue + " \"" + id + "\" every purchase. Check: GameIAP.GetItem(\"" + id + "\")";
                     break;
             }
 
-            row.y += Line;
-            var hintRect = EditorGUI.IndentedRect(row);
-            hintRect.xMin += EditorGUIUtility.labelWidth - EditorGUI.indentLevel * 15f;
-            EditorGUI.LabelField(hintRect, hint, EditorStyles.miniLabel);
+            // Full-width, wrapped and selectable so the code line can be copied. (Rộng hết dòng, tự xuống dòng, bôi đen để copy code.)
+            var hintRect = EditorGUI.IndentedRect(new Rect(position.x, row.y + Line, position.width, 0f));
+            var hint = Hint(property);
+            hintRect.height = HintHeight(hint, hintRect.width);
+            if (Event.current.type == EventType.Repaint && Mathf.Abs(_hintWidth - hintRect.width) > 0.5f)
+            {
+                _hintWidth = hintRect.width;
+                // Height depends on the width: ask the inspector to lay out again. (Chiều cao phụ thuộc độ rộng: vẽ lại.)
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+            }
+
+            var indent = EditorGUI.indentLevel;
+            EditorGUI.indentLevel = 0;
+            EditorGUI.SelectableLabel(hintRect, hint, HintStyle);
+            EditorGUI.indentLevel = indent;
 
             EditorGUI.EndProperty();
         }
