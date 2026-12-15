@@ -142,5 +142,16 @@ namespace TNGame.IAP.Tests
             Assert.IsTrue(problems.Exists(p => p.Contains("cannot be VIP")));
             Assert.IsFalse(problems.Exists(p => p.Contains("vip_monthly")), "a VIP subscription needs no entitlement id");
         }
+
+        [Test]
+        public void Validate_ConsumableWithEntitlement_SaysToClearIt()
+        {
+            var config = IAPConfig.Create().AddProduct(new ProductDefinition("Coins1", ProductType.Consumable, "coins", Reward.Item("Coins", 100)));
+            var problems = config.Validate();
+            UnityEngine.Object.DestroyImmediate(config);
+
+            Assert.IsTrue(problems.Exists(p => p.Contains("\"Coins1\" does not use Entitlement Id")));
+            Assert.IsFalse(problems.Exists(p => p.Contains("gives nothing")), "the reward is enough");
+        }
     }
 }

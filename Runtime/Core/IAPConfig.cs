@@ -185,18 +185,33 @@ namespace TNGame.IAP
 
                 if (p.id.Trim() != p.id) problems.Add("Product id \"" + p.id + "\" has leading/trailing spaces.");
 
-                if (p.type == ProductType.Subscription && !p.HasEntitlement && !p.isVip)
-                    problems.Add("Subscription \"" + p.id + "\" gives nothing: tick Is Vip or set an entitlement id.");
+                var hasRewards = p.rewards != null && p.rewards.Count > 0;
+                switch (p.type)
+                {
+                    case ProductType.Consumable:
+                        if (p.isVip)
+                            problems.Add("Consumable \"" + p.id + "\" cannot be VIP (it is used up): untick Is Vip, or change Type to " +
+                                         "Non Consumable / Subscription. (Gói tiêu hao không làm VIP được: bỏ tick Is Vip hoặc đổi Type.)");
+                        if (p.HasEntitlement)
+                            problems.Add("Consumable \"" + p.id + "\" does not use Entitlement Id: clear it, what the player gets goes in Rewards. " +
+                                         "(Gói tiêu hao không dùng Entitlement Id: xoá trống ô này, thứ người chơi nhận nằm ở Rewards.)");
+                        if (!hasRewards)
+                            problems.Add("Consumable \"" + p.id + "\" gives nothing: add a reward, e.g. Item gem x100. " +
+                                         "(Gói tiêu hao chưa có phần thưởng: thêm Rewards, ví dụ Item gem x100.)");
+                        break;
 
-                if (p.type == ProductType.Consumable && p.isVip)
-                    problems.Add("Consumable \"" + p.id + "\" cannot be VIP (it is used up). Use Non-Consumable or Subscription.");
+                    case ProductType.NonConsumable:
+                        if (!hasRewards && !p.HasEntitlement && !p.isVip)
+                            problems.Add("Non-Consumable \"" + p.id + "\" gives nothing: add a reward (e.g. Unlock), tick Is Vip or set an Entitlement Id. " +
+                                         "(Gói vĩnh viễn chưa trao gì: thêm Rewards, tick Is Vip hoặc đặt Entitlement Id.)");
+                        break;
 
-                if (p.type == ProductType.Consumable && p.HasEntitlement)
-                    problems.Add("Consumable \"" + p.id + "\" has an entitlement id; RevenueCat entitlements should use non-consumables or subscriptions.");
-
-                if (p.type != ProductType.Subscription && !p.HasEntitlement && !(p.isVip && p.type == ProductType.NonConsumable) &&
-                    (p.rewards == null || p.rewards.Count == 0))
-                    problems.Add("Product \"" + p.id + "\" gives nothing: add a reward, tick Is Vip or set an entitlement id.");
+                    case ProductType.Subscription:
+                        if (!p.HasEntitlement && !p.isVip)
+                            problems.Add("Subscription \"" + p.id + "\" gives nothing: tick Is Vip or set an Entitlement Id. " +
+                                         "(Gói đăng ký chưa trao gì: tick Is Vip hoặc đặt Entitlement Id.)");
+                        break;
+                }
 
                 if (p.rewards != null)
                 {

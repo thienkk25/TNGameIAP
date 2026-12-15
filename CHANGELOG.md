@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented here. (Mọi thay đổi đáng chú ý của package được ghi tại đây.)
 
+## [Unreleased]
+
+### Changed (Thay đổi)
+- Product inspector hides **Is Vip** and **Entitlement Id** for Consumable products. If an old value is still set, the field stays visible with a warning and a **Clear** button. (Ẩn Is Vip và Entitlement Id với gói Consumable; còn giá trị cũ thì hiện kèm cảnh báo và nút Clear.)
+- Product warnings are bilingual and say how to fix the problem, per product type. (Cảnh báo song ngữ, nói rõ cách sửa theo từng loại gói.)
+
 ## [2.0.0] - 2026-12-15
 
 ### Added (Thêm mới)
