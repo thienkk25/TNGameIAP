@@ -14,8 +14,8 @@ namespace TNGame.IAP
     {
         [Serializable] public sealed class BoolEvent : UnityEvent<bool> { }
 
-        [Tooltip("Entitlement id, e.g. vip or no_ads. (Id quyền lợi, ví dụ vip hoặc no_ads.)")]
-        public string entitlementId = "vip";
+        [Tooltip("Entitlement id, e.g. no_ads. Empty = VIP (products ticked Is Vip). (Id quyền lợi; để trống = VIP.)")]
+        public string entitlementId;
 
         [Tooltip("Enabled when the entitlement is active. (Bật khi có quyền lợi.)")]
         public GameObject[] showWhenActive = new GameObject[0];
@@ -43,10 +43,7 @@ namespace TNGame.IAP
             get
             {
                 if (!string.IsNullOrEmpty(entitlementId)) return GameIAP.HasEntitlement(entitlementId);
-                // Old scenes saved with an empty id keep working. (Scene cũ để trống id vẫn chạy như trước.)
-#pragma warning disable 618
                 return GameIAP.IsVip;
-#pragma warning restore 618
             }
         }
 

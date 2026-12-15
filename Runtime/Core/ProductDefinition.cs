@@ -60,13 +60,18 @@ namespace TNGame.IAP
 
         public ProductType type = ProductType.Consumable;
 
+        [Tooltip("Buying this product makes GameIAP.IsVip true: forever for Non-Consumable, while active for Subscription. Not for Consumable. " +
+                 "(Mua sản phẩm này thì GameIAP.IsVip = true: vĩnh viễn với Non-Consumable, trong thời hạn với Subscription.)")]
+        public bool isVip;
+
         [Tooltip("App Store product id. Empty = same as Id. (Mã sản phẩm App Store, để trống = giống Id.)")]
         public string appleProductId;
 
         [Tooltip("Google Play product id. Empty = same as Id. (Mã sản phẩm Google Play, để trống = giống Id.)")]
         public string googleProductId;
 
-        [Tooltip("RevenueCat entitlement unlocked by this product, e.g. \"vip\". (Quyền lợi RevenueCat mà sản phẩm mở khoá.)")]
+        [Tooltip("Optional. RevenueCat entitlement unlocked by this product, e.g. \"no_ads\". Not needed for VIP: tick Is Vip instead. " +
+                 "(Tuỳ chọn. Quyền lợi RevenueCat mà sản phẩm mở khoá. VIP không cần ô này, chỉ cần tick Is Vip.)")]
         public string entitlementId;
 
         [Tooltip("Items added to the inventory on purchase. (Vật phẩm cộng vào kho khi mua.)")]

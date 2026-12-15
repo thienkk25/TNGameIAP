@@ -305,7 +305,7 @@ namespace TNGame.IAP.RevenueCat
             }
 
             return new CustomerSnapshot(info.OriginalAppUserId, entitlements, info.ActiveSubscriptions, info.AllPurchasedProductIdentifiers,
-                transactions, verificationFailed, info.RequestDate);
+                transactions, verificationFailed, info.RequestDate, info.AllExpirationDates);
         }
 
         private ProductInfo ToInfo(Purchases.StoreProduct sp)

@@ -33,7 +33,6 @@ namespace TNGame.IAP
 
         private readonly IIAPStorage _storage;
         private readonly Func<DateTime> _clock;
-        private readonly string _vipId;
         private readonly Dictionary<string, EntitlementStatus> _store = new Dictionary<string, EntitlementStatus>();
         private readonly Dictionary<string, Dictionary<string, EntitlementStatus>> _external = new Dictionary<string, Dictionary<string, EntitlementStatus>>();
         private readonly HashSet<string> _lastActive = new HashSet<string>();
@@ -44,10 +43,9 @@ namespace TNGame.IAP
         /// <summary>(entitlementId, isActive) when one entitlement turns on/off. (Khi một quyền lợi bật/tắt.)</summary>
         public event Action<string, bool> EntitlementChanged;
 
-        internal EntitlementService(IIAPStorage storage, string vipEntitlementId, Func<DateTime> clock = null)
+        internal EntitlementService(IIAPStorage storage, Func<DateTime> clock = null)
         {
             _storage = storage;
-            _vipId = vipEntitlementId;
             _clock = clock ?? (() => DateTime.UtcNow);
             LoadCache();
         }
@@ -72,9 +70,8 @@ namespace TNGame.IAP
             return false;
         }
 
-        /// <summary>Deprecated shortcut for IsActive(IAPConfig.vipEntitlementId). (Lối tắt cũ, dùng IsActive.)</summary>
-        [Obsolete("Use IsActive(\"vip\") with your entitlement id. (Dùng IsActive(\"vip\").)")]
-        public bool IsVip => IsActive(_vipId);
+        /// <summary>True while the player owns a product ticked "Is Vip". (Đúng khi người chơi sở hữu sản phẩm được tick "Is Vip".)</summary>
+        public bool IsVip => IsActive(VipResolver.VipId);
 
         /// <summary>
         /// Best status across sources: an active one with the latest expiration (lifetime wins).
@@ -182,7 +179,7 @@ namespace TNGame.IAP
             RaiseDiff();
         }
 
-        internal void Apply(CustomerSnapshot snapshot)
+        internal void Apply(CustomerSnapshot snapshot, EntitlementStatus vip = null)
         {
             if (snapshot == null) return;
             _store.Clear();
@@ -190,6 +187,9 @@ namespace TNGame.IAP
             {
                 if (e != null && !string.IsNullOrEmpty(e.Id)) _store[e.Id] = e;
             }
+
+            // VIP from products ticked "Is Vip". (VIP từ các sản phẩm được tick "Is Vip".)
+            if (vip != null) _store[VipResolver.VipId] = vip;
 
             LastSyncUtc = _clock();
             IsFromCache = false;

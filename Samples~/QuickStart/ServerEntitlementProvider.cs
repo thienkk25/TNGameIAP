@@ -8,8 +8,8 @@ namespace TNGame.IAP.Samples
 {
     /// <summary>
     /// Entitlements granted by YOUR server (event VIP, gifts, compensation). Merged with RevenueCat:
-    /// GameIAP.HasEntitlement("vip") is true if either source says so.
-    /// (Quyền lợi do server CỦA BẠN cấp (VIP event, quà, đền bù). Gộp với RevenueCat: GameIAP.HasEntitlement("vip") đúng nếu một trong hai nguồn có.)
+    /// GameIAP.IsVip is true if your server returns an active "vip" entitlement or the player owns a VIP product.
+    /// (Quyền lợi do server CỦA BẠN cấp (VIP event, quà, đền bù). Gộp với RevenueCat: GameIAP.IsVip đúng nếu một trong hai nguồn có.)
     ///
     /// Register in Awake (Đăng ký trong Awake):
     ///   GameIAP.AddEntitlementProvider(new ServerEntitlementProvider("https://api.mygame.com/entitlements", () => MyAuth.Token));

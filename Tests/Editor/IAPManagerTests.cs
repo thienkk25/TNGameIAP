@@ -285,7 +285,7 @@ namespace TNGame.IAP.Tests
             }
         }
 
-        private sealed class OfflineStore : IStoreProvider
+        internal sealed class OfflineStore : IStoreProvider
         {
             private static readonly IAPError Offline = new IAPError(IAPErrorCode.NetworkError, "offline");
             public string Name => "Offline";
@@ -320,7 +320,7 @@ namespace TNGame.IAP.Tests
 
             Assert.IsTrue(problems.Exists(p => p.Contains("Duplicate")));
             Assert.IsTrue(problems.Exists(p => p.Contains("appl_")));
-            Assert.IsTrue(problems.Exists(p => p.Contains("no entitlement")));
+            Assert.IsTrue(problems.Exists(p => p.Contains("gives nothing")));
         }
 
         [Test]

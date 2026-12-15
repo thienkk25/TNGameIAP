@@ -84,7 +84,7 @@ namespace TNGame.IAP.Samples
             GUILayout.Label("TNGame IAP - Shop");
             GUILayout.Label(_status);
             GUILayout.Space(8);
-            GUILayout.Label("Gems: " + GameIAP.GetItem("gem") + "   VIP: " + (GameIAP.HasEntitlement("vip") ? "YES" : "no") +
+            GUILayout.Label("Gems: " + GameIAP.GetItem("gem") + "   VIP: " + (GameIAP.IsVip ? "YES" : "no") +
                             "   No Ads: " + (GameIAP.OwnsProduct("remove_ads") ? "YES" : "no"));
             GUILayout.Space(8);
 

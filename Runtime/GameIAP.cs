@@ -9,7 +9,7 @@ namespace TNGame.IAP
     /// One-line API for the whole IAP system. (API một dòng cho toàn bộ hệ thống IAP.)
     /// <code>
     /// GameIAP.Buy("gems_100", result =&gt; { if (result.IsSuccess) ShowToast("+100 gems"); });
-    /// if (GameIAP.HasEntitlement("vip")) EnableVipPerks();
+    /// if (GameIAP.IsVip) EnableVipPerks();
     /// long gems = GameIAP.GetItem("gem");
     /// </code>
     /// </summary>
@@ -37,6 +37,9 @@ namespace TNGame.IAP
 
         /// <summary>Entitlements were refreshed. (Quyền lợi được làm mới.)</summary>
         public static event Action<IReadOnlyList<EntitlementStatus>> EntitlementsChanged;
+
+        /// <summary>VIP turned on (bought, restored) or off (expired). (VIP vừa bật hoặc tắt.)</summary>
+        public static event Action<bool> VipChanged;
 
         /// <summary>Localized prices were loaded. (Giá đã được tải.)</summary>
         public static event Action<IReadOnlyList<ProductInfo>> ProductsUpdated;
@@ -250,8 +253,16 @@ namespace TNGame.IAP
 
         // ------------------------------------------------------------------ entitlements (Quyền lợi)
 
-        /// <summary>Deprecated shortcut for HasEntitlement(IAPConfig.vipEntitlementId). (Lối tắt cũ, dùng HasEntitlement.)</summary>
-        [Obsolete("Use GameIAP.HasEntitlement(\"vip\") with your entitlement id. (Dùng GameIAP.HasEntitlement(\"vip\").)")]
+        /// <summary>
+        /// Entitlement id to return from your server (IEntitlementProvider) to give VIP without a purchase, e.g. an event gift.
+        /// (Id quyền lợi server trả về để tặng VIP không cần mua, ví dụ quà sự kiện.)
+        /// </summary>
+        public const string VipEntitlementId = VipResolver.VipId;
+
+        /// <summary>
+        /// True while the player owns a product ticked "Is Vip" in the config: forever for Non-Consumable, while active for Subscription.
+        /// (Đúng khi người chơi sở hữu sản phẩm được tick "Is Vip": vĩnh viễn với Non-Consumable, trong thời hạn với Subscription.)
+        /// </summary>
         public static bool IsVip => s_manager != null && s_manager.Entitlements.IsVip;
 
         public static bool HasEntitlement(string entitlementId)
@@ -424,6 +435,10 @@ namespace TNGame.IAP
                 }
             };
             manager.Entitlements.Changed += list => SafeInvoke(EntitlementsChanged, list);
+            manager.Entitlements.EntitlementChanged += (id, active) =>
+            {
+                if (id == VipResolver.VipId) SafeInvoke(VipChanged, active);
+            };
             manager.ProductsUpdated += list => SafeInvoke(ProductsUpdated, list);
         }
 

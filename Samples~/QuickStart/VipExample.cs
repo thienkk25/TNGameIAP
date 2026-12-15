@@ -15,19 +15,26 @@ namespace TNGame.IAP.Samples
         private void OnEnable()
         {
             GameIAP.EntitlementsChanged += OnEntitlementsChanged;
+            GameIAP.VipChanged += OnVipChanged;
             GameIAP.WhenReady(Apply);
         }
 
         private void OnDisable()
         {
             GameIAP.EntitlementsChanged -= OnEntitlementsChanged;
+            GameIAP.VipChanged -= OnVipChanged;
+        }
+
+        private void OnVipChanged(bool isVip)
+        {
+            Debug.Log(isVip ? "Welcome VIP! (Chào mừng VIP!)" : "VIP expired (VIP đã hết hạn)");
         }
 
         private void OnEntitlementsChanged(IReadOnlyList<EntitlementStatus> _) => Apply();
 
         private void Apply()
         {
-            var vip = GameIAP.HasEntitlement("vip");         // entitlement "vip" (RevenueCat)
+            var vip = GameIAP.IsVip;                         // owns a product ticked "Is Vip" (sở hữu gói được tick Is Vip)
             var noAds = vip || GameIAP.HasEntitlement("no_ads");
 
             if (vipBadge) vipBadge.SetActive(vip);
@@ -46,7 +53,7 @@ namespace TNGame.IAP.Samples
         /// <summary>Example of a VIP-only reward. (Ví dụ phần thưởng chỉ dành cho VIP.)</summary>
         public void ClaimVipDailyGems()
         {
-            if (!GameIAP.HasEntitlement("vip")) return;
+            if (!GameIAP.IsVip) return;
             GameIAP.AddItem("gem", 50);
         }
     }

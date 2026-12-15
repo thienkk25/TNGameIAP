@@ -103,7 +103,7 @@ namespace TNGame.IAP.Editor
             config = ScriptableObject.CreateInstance<IAPConfig>();
             config.products.Add(new ProductDefinition("gems_100", ProductType.Consumable, null, new Reward("gem", 100)) { mockPrice = "$0.99" });
             config.products.Add(new ProductDefinition("remove_ads", ProductType.NonConsumable, "no_ads", new Reward("no_ads", 1)) { mockPrice = "$2.99" });
-            config.products.Add(new ProductDefinition("vip_monthly", ProductType.Subscription, "vip") { mockPrice = "$4.99" });
+            config.products.Add(new ProductDefinition("vip_monthly", ProductType.Subscription) { isVip = true, mockPrice = "$4.99" });
             AssetDatabase.CreateAsset(config, ConfigPath);
             AssetDatabase.SaveAssets();
             Debug.Log("[TNGame.IAP] Created " + ConfigPath + " with 3 example products. (Đã tạo config với 3 sản phẩm mẫu.)");
@@ -178,6 +178,7 @@ namespace TNGame.IAP.Editor
             if (Application.isPlaying && GameIAP.Manager != null)
             {
                 EditorGUILayout.HelpBox("Runtime: " + GameIAP.State + " | store " + GameIAP.Manager.Store.Name + 
+                                        " | VIP " + GameIAP.IsVip +
                                         "\nUser: " + GameIAP.AppUserId +
                                         "\nActive entitlements: " + ActiveEntitlements(), MessageType.None);
             }

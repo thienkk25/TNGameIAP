@@ -67,7 +67,7 @@ namespace TNGame.IAP
             Scheduler = scheduler ?? IAPRunner.Instance;
 
             Inventory = new InventoryService(Storage, clock);
-            Entitlements = new EntitlementService(Storage, config.vipEntitlementId, clock);
+            Entitlements = new EntitlementService(Storage, clock);
             Validation = new ValidationService(config, Scheduler);
             Purchase = new PurchaseService(this);
 
@@ -361,7 +361,7 @@ namespace TNGame.IAP
         {
             if (customer == null) return;
             Customer = customer;
-            Entitlements.Apply(customer);
+            Entitlements.Apply(customer, VipResolver.Resolve(Config, customer, Entitlements.Now));
 
             try
             {

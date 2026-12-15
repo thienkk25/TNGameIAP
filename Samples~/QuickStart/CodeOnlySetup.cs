@@ -16,8 +16,9 @@ namespace TNGame.IAP.Samples
                 .AddConsumable("gems_100", new Reward("gem", 100))
                 .AddConsumable("gems_500", new Reward("gem", 500), new Reward("coin", 1000))
                 .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
-                .AddSubscription("vip_monthly", "vip")
-                .AddSubscription("vip_yearly", "vip");
+                .AddVipSubscription("vip_monthly")   // VIP while active (VIP trong thời hạn)
+                .AddVipSubscription("vip_yearly")
+                .AddVipLifetime("vip_lifetime");    // VIP forever (VIP vĩnh viễn)
 
             var ok = await GameIAP.InitializeAsync(config);
             Debug.Log("IAP ready (Sẵn sàng): " + ok);

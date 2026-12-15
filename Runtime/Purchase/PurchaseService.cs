@@ -352,8 +352,9 @@ namespace TNGame.IAP
                 case ProductType.NonConsumable:
                     return _manager.Inventory.OwnsProduct(product.id);
                 case ProductType.Subscription:
-                    if (!product.HasEntitlement) return false;
-                    var e = _manager.Entitlements.GetFromSource(EntitlementService.StoreSource, product.entitlementId);
+                    var entitlementId = product.HasEntitlement ? product.entitlementId : product.isVip ? VipResolver.VipId : null;
+                    if (entitlementId == null) return false;
+                    var e = _manager.Entitlements.GetFromSource(EntitlementService.StoreSource, entitlementId);
                     return e != null && e.IsActiveAt(_manager.Entitlements.Now) && product.MatchesStoreId(e.ProductId);
                 default:
                     return false;

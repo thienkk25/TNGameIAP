@@ -77,13 +77,6 @@ namespace TNGame.IAP
 
         public IAPLogLevel logLevel = IAPLogLevel.Warning;
 
-        /// <summary>
-        /// Deprecated: only read by the obsolete GameIAP.IsVip. Check entitlements with GameIAP.HasEntitlement("id").
-        /// (Không dùng nữa: chỉ phục vụ GameIAP.IsVip cũ. Hãy kiểm tra bằng GameIAP.HasEntitlement("id").)
-        /// </summary>
-        [HideInInspector]
-        public string vipEntitlementId = "vip";
-
         [Header("Validation (Xác minh)")]
         [Tooltip("Ask RevenueCat to verify server response signatures (Informational mode). (Bật xác minh chữ ký phản hồi từ RevenueCat.)")]
         public bool enableSignatureVerification = true;
@@ -192,8 +185,11 @@ namespace TNGame.IAP
 
                 if (p.id.Trim() != p.id) problems.Add("Product id \"" + p.id + "\" has leading/trailing spaces.");
 
-                if (p.type == ProductType.Subscription && !p.HasEntitlement)
-                    problems.Add("Subscription \"" + p.id + "\" has no entitlement id, players will not get any status from it.");
+                if (p.type == ProductType.Subscription && !p.HasEntitlement && !p.isVip)
+                    problems.Add("Subscription \"" + p.id + "\" gives nothing: tick Is Vip or set an entitlement id.");
+
+                if (p.type == ProductType.Consumable && p.isVip)
+                    problems.Add("Consumable \"" + p.id + "\" cannot be VIP (it is used up). Use Non-Consumable or Subscription.");
 
                 if (p.type == ProductType.Consumable && p.HasEntitlement)
                     problems.Add("Consumable \"" + p.id + "\" has an entitlement id; RevenueCat entitlements should use non-consumables or subscriptions.");
@@ -266,13 +262,6 @@ namespace TNGame.IAP
             return this;
         }
 
-        [Obsolete("Check entitlements with GameIAP.HasEntitlement(\"id\") instead. (Dùng GameIAP.HasEntitlement(\"id\").)")]
-        public IAPConfig WithVipEntitlement(string entitlementId)
-        {
-            vipEntitlementId = entitlementId;
-            return this;
-        }
-
         /// <summary>Rewards are granted by your server (see ValidationResult.GrantedOnServer). (Server của bạn trao thưởng.)</summary>
         public IAPConfig WithServerAuthoritative(bool enabled = true)
         {
@@ -307,10 +296,22 @@ namespace TNGame.IAP
             return AddProduct(new ProductDefinition(id, ProductType.NonConsumable, entitlementId, rewards));
         }
 
-        /// <summary>e.g. AddSubscription("vip_monthly", "vip")</summary>
+        /// <summary>e.g. AddSubscription("season_pass", "season_pass")</summary>
         public IAPConfig AddSubscription(string id, string entitlementId, params Reward[] rewards)
         {
             return AddProduct(new ProductDefinition(id, ProductType.Subscription, entitlementId, rewards));
+        }
+
+        /// <summary>VIP while the subscription is active, e.g. AddVipSubscription("vip_monthly"). (VIP trong thời hạn gói.)</summary>
+        public IAPConfig AddVipSubscription(string id, params Reward[] rewards)
+        {
+            return AddProduct(new ProductDefinition(id, ProductType.Subscription, null, rewards) { isVip = true });
+        }
+
+        /// <summary>VIP forever after one purchase, e.g. AddVipLifetime("vip_lifetime"). (VIP vĩnh viễn sau một lần mua.)</summary>
+        public IAPConfig AddVipLifetime(string id, params Reward[] rewards)
+        {
+            return AddProduct(new ProductDefinition(id, ProductType.NonConsumable, null, rewards) { isVip = true });
         }
     }
 }

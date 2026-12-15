@@ -9,11 +9,11 @@ All notable changes to this package are documented here. (Mọi thay đổi đá
 - Store Mode switch `Auto | Mock | RevenueCat` at the top of the config inspector and in `Tools > TNGame IAP > Store Mode`. (Nút chuyển Store Mode ở đầu inspector và trong menu Tools.)
 - Config inspector shows which store the Editor and the next build will use, and warns when that build would fail (Mock in release, missing SDK, empty API key). (Inspector hiện store mà Editor và bản build sẽ dùng, cảnh báo khi build sẽ lỗi.)
 
-### Deprecated (Không dùng nữa)
-- `GameIAP.IsVip`, `EntitlementService.IsVip`, `IAPConfig.WithVipEntitlement` and the *Vip Entitlement Id* field (now hidden). Use `GameIAP.HasEntitlement("vip")` with your entitlement id. Existing code keeps working, with a compiler warning. (Bỏ `IsVip` và ô *Vip Entitlement Id*; dùng `GameIAP.HasEntitlement("vip")`. Code cũ vẫn chạy, chỉ có cảnh báo.)
-
-### Changed (Thay đổi)
-- `IAPEntitlementGate.entitlementId` defaults to `vip`; `IAPIds.cs` lists only entitlements used by products. (Mặc định `vip`; IAPIds chỉ liệt kê quyền lợi của các product.)
+### Changed, breaking (Thay đổi, không tương thích ngược)
+- **VIP is set per product**: tick **Is Vip** (`ProductDefinition.isVip`) and buying that product makes `GameIAP.IsVip` true, forever for Non-Consumable and while active for Subscription. No RevenueCat entitlement needed. Builders `AddVipSubscription`, `AddVipLifetime`; event `GameIAP.VipChanged`; `GameIAP.VipEntitlementId` for server-granted VIP. (VIP đặt theo từng gói: tick Is Vip, mua là `IsVip` = true, không cần entitlement.)
+- **Removed** `IAPConfig.vipEntitlementId` and `IAPConfig.WithVipEntitlement`: a RevenueCat entitlement named `vip` no longer turns `IsVip` on. Tick `Is Vip` on your VIP products, or keep checking `GameIAP.HasEntitlement("vip")`. (Bỏ `vipEntitlementId` và `WithVipEntitlement`.)
+- `CustomerSnapshot.SubscriptionExpirations` (from RevenueCat `AllExpirationDates`). A subscription no longer needs an entitlement id when it is VIP. (Thêm ngày hết hạn từng gói đăng ký.)
+- `IAPIds.cs` lists only entitlements used by products. (IAPIds chỉ liệt kê quyền lợi của các product.)
 
 ## [1.1.0] - 2026-12-04
 

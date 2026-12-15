@@ -371,6 +371,9 @@ namespace TNGame.IAP
         public IReadOnlyList<string> PurchasedProductIds { get; }
         public IReadOnlyList<StoreTransactionRecord> NonSubscriptionTransactions { get; }
 
+        /// <summary>Expiration per subscription store product id (RevenueCat AllExpirationDates). (Ngày hết hạn của từng gói đăng ký.)</summary>
+        public IReadOnlyDictionary<string, DateTime?> SubscriptionExpirations { get; }
+
         /// <summary>RevenueCat signature verification failed (possible tampering). (Xác minh chữ ký thất bại.)</summary>
         public bool VerificationFailed { get; }
 
@@ -378,8 +381,9 @@ namespace TNGame.IAP
 
         public CustomerSnapshot(string appUserId, IReadOnlyList<EntitlementStatus> entitlements, IReadOnlyList<string> activeSubscriptions,
             IReadOnlyList<string> purchasedProductIds, IReadOnlyList<StoreTransactionRecord> transactions, bool verificationFailed,
-            DateTime requestDateUtc)
+            DateTime requestDateUtc, IReadOnlyDictionary<string, DateTime?> subscriptionExpirations = null)
         {
+            SubscriptionExpirations = subscriptionExpirations ?? new Dictionary<string, DateTime?>();
             AppUserId = appUserId;
             Entitlements = entitlements ?? new EntitlementStatus[0];
             ActiveSubscriptions = activeSubscriptions ?? new string[0];

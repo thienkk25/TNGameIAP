@@ -15,7 +15,7 @@ GameIAP.Buy("gems_100", result =>
     if (result.IsSuccess) ShowToast("+100 gems!");   // rewards are already in the inventory (thưởng đã vào kho)
 });
 
-if (GameIAP.HasEntitlement("vip")) EnableVipPerks();  // entitlement "vip" (quyền lợi "vip")
+if (GameIAP.IsVip) EnableVipPerks();                  // owns a product ticked "Is Vip" (sở hữu gói được tick Is Vip)
 long gems = GameIAP.GetItem("gem");
 ```
 
@@ -50,7 +50,7 @@ The system has four layers. Your game only talks to `GameIAP`. *(Hệ thống c�
 │ Unity Game                                                           │
 │ Shop UI · Player Inventory · Game Economy                            │
 └───────────────────────────────┬──────────────────────────────────────┘
-                                │  GameIAP.Buy / HasEntitlement / GetItem
+                                │  GameIAP.Buy / IsVip / GetItem
                                 │  (internal API · API nội bộ)
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ Game IAP Manager  (TNGame.IAP)                                       │
@@ -162,7 +162,7 @@ TNGame IAP detects the SDK and adds the `TNGAME_IAP_REVENUECAT` scripting define
 |---|---|---|
 | `gems_100` | Consumable | 100 × `gem` |
 | `remove_ads` | Non-Consumable | entitlement `no_ads` + 1 × `no_ads` |
-| `vip_monthly` | Subscription | entitlement `vip` |
+| `vip_monthly` | Subscription, **Is Vip** ticked | `GameIAP.IsVip = true` while active *(VIP trong thời hạn gói)* |
 
 **Step 2. Paste your RevenueCat public API keys** *(Bước 2. Dán khoá API public của RevenueCat)*
 Select `Assets/Resources/TNGameIAPConfig.asset` and fill `Apple Api Key` (`appl_…`) and `Google Api Key` (`goog_…`). Use the **public SDK keys**, never the secret key. Where to find them and how they work: [6.1 API keys](#61-api-keys-setup-cấu-hình-khoá-api).
@@ -211,7 +211,7 @@ Press **Play**. In the Editor the Mock store answers after 0.5 s, so the purchas
    - Google Play Console → *Monetize → Products → In-app products / Subscriptions* (needs an uploaded build with the BILLING permission; the RevenueCat SDK adds it). *(Cần upload một bản build có quyền BILLING; SDK RevenueCat tự thêm.)*
 2. **RevenueCat dashboard** *(Bảng điều khiển RevenueCat)* → create a project, add an iOS app and an Android app (with App Store Connect API / Google service-account credentials). *(Tạo project, thêm app iOS và Android cùng thông tin xác thực.)*
 3. **Products** → import the store products. *(Import sản phẩm từ store.)*
-4. **Entitlements** → create e.g. `vip` and `no_ads`, and attach the matching products. These ids must equal `Entitlement Id` in `IAPConfig`. *(Tạo quyền lợi `vip`, `no_ads` và gắn sản phẩm. Id phải trùng `Entitlement Id` trong `IAPConfig`.)*
+4. **Entitlements** (optional) → only for products that use `Entitlement Id` in `IAPConfig`, e.g. `no_ads`: create it and attach the product. **VIP needs no entitlement**: tick `Is Vip` on the product. *(Tuỳ chọn, chỉ cho sản phẩm dùng `Entitlement Id`, ví dụ `no_ads`: tạo và gắn sản phẩm. **VIP không cần entitlement**, chỉ cần tick `Is Vip`.)*
 5. **Offerings** (optional, for paywalls and A/B tests) → create a `default` offering with packages. *(Tuỳ chọn, cho paywall và A/B test.)*
 6. **API keys** → copy the public `appl_` / `goog_` keys into `IAPConfig`, step by step in [6.1](#61-api-keys-setup-cấu-hình-khoá-api). *(Sao chép khoá public vào `IAPConfig`, chi tiết ở mục 6.1.)*
 
@@ -220,7 +220,8 @@ Mapping between RevenueCat and `IAPConfig` *(Liên hệ giữa RevenueCat và `I
 | RevenueCat | IAPConfig |
 |---|---|
 | Product identifier (store id) | `id` or `appleProductId` / `googleProductId` |
-| Entitlement identifier | `entitlementId` |
+| Entitlement identifier | `entitlementId` (optional · tuỳ chọn) |
+| (no equivalent / không có) | `isVip` (makes `GameIAP.IsVip` true · bật `GameIAP.IsVip`) |
 | (no equivalent / không có) | `rewards` (inventory items given by the game · vật phẩm game trao) |
 | Offering / Package | `GameIAP.GetOfferings` / `GameIAP.BuyPackage` |
 
@@ -345,7 +346,8 @@ GameIAP.Initialize(config);
 | `id` | Id used in game code (`GameIAP.Buy(id)`), and the store id when no override is set. *(Id dùng trong code game, và là id store nếu không ghi đè.)* |
 | `type` | `Consumable` (buy many times), `NonConsumable` (once, forever), `Subscription` (auto-renewing). *(Tiêu hao / vĩnh viễn / đăng ký tự gia hạn.)* |
 | `appleProductId` / `googleProductId` | Optional per-store id. *(Id riêng cho từng store, tuỳ chọn.)* |
-| `entitlementId` | RevenueCat entitlement unlocked by this product (Non-Consumable / Subscription). *(Quyền lợi RevenueCat mà sản phẩm mở khoá.)* |
+| `isVip` | Tick it and buying this product makes `GameIAP.IsVip` true: forever for Non-Consumable, while active for Subscription. Not for Consumable. *(Tick thì mua sản phẩm này `GameIAP.IsVip` = true: vĩnh viễn với Non-Consumable, trong thời hạn với Subscription.)* |
+| `entitlementId` | Optional. RevenueCat entitlement unlocked by this product, e.g. `no_ads`, checked with `GameIAP.HasEntitlement`. Not needed for VIP. *(Tuỳ chọn. Quyền lợi RevenueCat mà sản phẩm mở khoá, kiểm tra bằng `HasEntitlement`. VIP không cần.)* |
 | `rewards` | Items added to the inventory per purchase, e.g. `gem × 100`. *(Vật phẩm cộng vào kho mỗi lần mua.)* |
 | `mockPrice` | Price label used by the Mock store. *(Giá hiển thị cho Mock store.)* |
 
@@ -429,7 +431,8 @@ void OnEnable()
 {
     GameIAP.PurchaseCompleted += OnPurchase;          // every purchase, restore and recovery (mọi giao dịch)
     GameIAP.InventoryChanged  += OnItemChanged;       // (itemId, newBalance)
-    GameIAP.EntitlementsChanged += _ => RefreshVipUI();
+    GameIAP.VipChanged        += isVip => RefreshVipUI(isVip);   // VIP on / off (VIP bật / tắt)
+    GameIAP.EntitlementsChanged += _ => RefreshPerks();
     GameIAP.ProductsUpdated   += _ => RefreshPrices();
 }
 void OnDisable() { /* unsubscribe (huỷ đăng ký) */ }
@@ -449,26 +452,38 @@ ProductInfo info = GameIAP.GetProduct("gems_100");                 // Title, Des
 
 ### 8.6 VIP and entitlements (VIP và quyền lợi)
 
-An **entitlement** is what the player gets (`vip`, `no_ads`); a **product** is what you sell (`vip_monthly`, `vip_yearly`). Several products can unlock the same entitlement, so the game only checks the entitlement id, whatever the player bought. Create entitlements and attach products in the RevenueCat dashboard, and set the same `entitlementId` on each product in the config (used by the Mock store in the Editor).
-*(**Entitlement** là quyền người chơi có (`vip`, `no_ads`); **product** là gói bạn bán (`vip_monthly`, `vip_yearly`). Nhiều gói có thể mở cùng một quyền, nên game chỉ cần kiểm tra id quyền lợi, bất kể người chơi mua gói nào. Tạo entitlement và gắn gói trên RevenueCat dashboard, rồi đặt cùng `entitlementId` cho từng product trong config (để Mock trong Editor chạy giống thật).)*
+**VIP**: tick **Is Vip** on every product that gives VIP. Buying any of them makes `GameIAP.IsVip` true: forever for a Non-Consumable, while active for a Subscription. Nothing to set up in RevenueCat.
+*(**VIP**: tick **Is Vip** cho mọi gói bán VIP. Mua gói nào trong số đó thì `GameIAP.IsVip` = true: vĩnh viễn với Non-Consumable, trong thời hạn với Subscription. Không cần cấu hình gì trên RevenueCat.)*
+
+| Id | Type | Is Vip |
+|---|---|---|
+| `vip_monthly` | Subscription | ✓ |
+| `vip_yearly` | Subscription | ✓ |
+| `vip_lifetime` | NonConsumable | ✓ |
 
 ```csharp
-if (GameIAP.HasEntitlement("vip")) coinMultiplier = 2;       // entitlement id from RevenueCat
-if (GameIAP.HasEntitlement("no_ads")) ads.HideBanner();
+if (GameIAP.IsVip) coinMultiplier = 2;
 
-EntitlementStatus vip = GameIAP.GetEntitlement("vip");
+GameIAP.VipChanged += isVip => vipBadge.SetActive(isVip);    // bought, restored or expired (mua, khôi phục, hết hạn)
+
+EntitlementStatus vip = GameIAP.GetEntitlement(GameIAP.VipEntitlementId);
 if (vip != null && vip.IsActive)
 {
     TimeSpan? left = vip.TimeRemaining(DateTime.UtcNow);      // null = lifetime (vĩnh viễn)
-    bool renews   = vip.WillRenew;
-    bool trial    = vip.PeriodType == "TRIAL";
 }
+```
+
+**Other entitlements** (optional): for things like "no ads", set `Entitlement Id` on the product (e.g. `no_ads`), create the same entitlement in RevenueCat and attach the product, then check it with `HasEntitlement`.
+*(**Quyền lợi khác** (tuỳ chọn): ví dụ "gỡ quảng cáo", đặt `Entitlement Id` cho sản phẩm (ví dụ `no_ads`), tạo entitlement cùng tên trên RevenueCat và gắn sản phẩm, rồi kiểm tra bằng `HasEntitlement`.)*
+
+```csharp
+if (GameIAP.HasEntitlement("no_ads")) ads.HideBanner();
 
 GameIAP.RefreshEntitlements();   // force a sync, e.g. when the shop opens (đồng bộ lại, ví dụ khi mở shop)
 ```
 
-No code: add **IAP Entitlement Gate**, set `Entitlement Id` (default `vip`, or `no_ads`…), and fill `Show When Active` (VIP badge) / `Show When Inactive` (banner ad, "Go VIP" button).
-*(Không cần code: thêm **IAP Entitlement Gate**, đặt `Entitlement Id` (mặc định `vip`, hoặc `no_ads`…), rồi điền `Show When Active` (huy hiệu VIP) / `Show When Inactive` (banner, nút "Lên VIP").)*
+No code: add **IAP Entitlement Gate**, leave `Entitlement Id` empty for VIP (or set `no_ads`…), and fill `Show When Active` (VIP badge) / `Show When Inactive` (banner ad, "Go VIP" button).
+*(Không cần code: thêm **IAP Entitlement Gate**, để trống `Entitlement Id` cho VIP (hoặc đặt `no_ads`…), rồi điền `Show When Active` (huy hiệu VIP) / `Show When Inactive` (banner, nút "Lên VIP").)*
 
 ### 8.7 Inventory (Kho đồ)
 
@@ -550,8 +565,9 @@ var config = IAPConfig.Create()
     .AddConsumable("gems_100", new Reward("gem", 100))
     .AddConsumable("starter_pack", new Reward("gem", 500), new Reward("coin", 5000))
     .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
-    .AddSubscription("vip_monthly", "vip")
-    .AddSubscription("vip_yearly", "vip");
+    .AddVipSubscription("vip_monthly")       // Is Vip, while active (VIP trong thời hạn)
+    .AddVipSubscription("vip_yearly")
+    .AddVipLifetime("vip_lifetime");         // Is Vip, forever (VIP vĩnh viễn)
 
 GameIAP.Initialize(config);
 ```
@@ -871,8 +887,8 @@ A plain synchronous `IIAPStorage` still works too: `GameIAP.CustomStorage = new 
 
 ### 12.5 Entitlements from your server (Quyền lợi từ server)
 
-VIP from an event, a pre-registration gift, support compensation… Implement `IEntitlementProvider`. The result is merged with RevenueCat: `GameIAP.HasEntitlement` is true if **any** source is active, and `GetEntitlement` returns the best status (active, latest expiry, lifetime first). Full example: `Samples~/QuickStart/ServerEntitlementProvider.cs`.
-*(VIP từ event, quà đăng ký trước, đền bù… Cài `IEntitlementProvider`. Kết quả gộp với RevenueCat: `HasEntitlement` đúng nếu **bất kỳ** nguồn nào đang hoạt động; `GetEntitlement` trả trạng thái tốt nhất.)*
+VIP from an event, a pre-registration gift, support compensation… Implement `IEntitlementProvider`. The result is merged with RevenueCat: `GameIAP.IsVip` / `HasEntitlement` are true if **any** source is active (return `GameIAP.VipEntitlementId` to give VIP), and `GetEntitlement` returns the best status (active, latest expiry, lifetime first). Full example: `Samples~/QuickStart/ServerEntitlementProvider.cs`.
+*(VIP từ event, quà đăng ký trước, đền bù… Cài `IEntitlementProvider`. Kết quả gộp với RevenueCat: `IsVip` / `HasEntitlement` đúng (trả về `GameIAP.VipEntitlementId` để tặng VIP) nếu **bất kỳ** nguồn nào đang hoạt động; `GetEntitlement` trả trạng thái tốt nhất.)*
 
 ```csharp
 public class MyEntitlements : IEntitlementProvider
@@ -883,7 +899,8 @@ public class MyEntitlements : IEntitlementProvider
     {
         MyApi.GetEntitlements(appUserId, list => done(new[]
         {
-            new EntitlementStatus("vip", isActive: true, productId: null, expirationUtc: list.VipUntilUtc, store: "SERVER"),
+            // GameIAP.VipEntitlementId turns GameIAP.IsVip on (bật GameIAP.IsVip)
+            new EntitlementStatus(GameIAP.VipEntitlementId, isActive: true, productId: null, expirationUtc: list.VipUntilUtc, store: "SERVER"),
         }, null),
         error => done(null, new IAPError(IAPErrorCode.NetworkError, error)));   // keeps the cached values (giữ cache)
     }
@@ -897,7 +914,7 @@ void Awake() => GameIAP.AddEntitlementProvider(new MyEntitlements());
 - Already have the data, e.g. in your login response? Push it directly: *(Đã có dữ liệu sẵn, ví dụ trong phản hồi đăng nhập? Đẩy thẳng vào:)*
 
 ```csharp
-GameIAP.Entitlements.SetExternal("login", new[] { new EntitlementStatus("vip", true, null, vipUntilUtc) });
+GameIAP.Entitlements.SetExternal("login", new[] { new EntitlementStatus(GameIAP.VipEntitlementId, true, null, vipUntilUtc) });
 GameIAP.Entitlements.ClearExternal("login");
 ```
 
@@ -968,7 +985,8 @@ If your scene already contains a configured RevenueCat `Purchases` component, TN
 | `RevenueCat adapter is not available` on device | Install the RevenueCat SDK, then `Tools ▸ TNGame IAP ▸ Re-detect RevenueCat SDK` and check the `TNGAME_IAP_REVENUECAT` define in Player Settings. *(Cài SDK, chạy Re-detect, kiểm tra define.)* |
 | Price stays "…" / `Store did not return product` | The id differs from the store, the product is not approved/active, the Paid Apps agreement is missing (iOS), or the build was not installed from Play (Android). *(Sai id, sản phẩm chưa duyệt, thiếu hợp đồng Paid Apps, hoặc không cài từ Play.)* |
 | `Credentials issue` / invalid API key | Use the **public** `appl_` / `goog_` key of the right app. *(Dùng khoá **public** đúng app.)* |
-| VIP not active after buying | `entitlementId` must match the RevenueCat entitlement **and** the product must be attached to it in the dashboard. *(Id quyền lợi phải trùng **và** sản phẩm phải được gắn vào quyền lợi đó.)* |
+| VIP not active after buying | Tick `Is Vip` on that product (Non-Consumable or Subscription, not Consumable). *(Tick `Is Vip` cho gói đó, loại Non-Consumable hoặc Subscription.)* |
+| Entitlement (e.g. `no_ads`) not active after buying | `entitlementId` must match the RevenueCat entitlement **and** the product must be attached to it in the dashboard. *(Id quyền lợi phải trùng **và** sản phẩm phải được gắn vào quyền lợi đó.)* |
 | Compile errors after removing RevenueCat | The define is removed automatically; if not, delete `TNGAME_IAP_REVENUECAT` from Player Settings ▸ Scripting Define Symbols. *(Define tự gỡ; nếu không, xoá tay.)* |
 | Mock purchases in a release build | Blocked on purpose. Set `storeMode` to `Auto` or `RevenueCat`. *(Cố ý chặn. Đặt `storeMode` về Auto hoặc RevenueCat.)* |
 | Domain reload disabled | Supported: statics reset on `SubsystemRegistration`. *(Được hỗ trợ.)* |

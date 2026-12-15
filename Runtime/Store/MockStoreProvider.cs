@@ -241,6 +241,7 @@ namespace TNGame.IAP
             var activeSubs = new List<string>();
             var purchased = new List<string>(_state.nonConsumables);
             var transactions = new List<StoreTransactionRecord>();
+            var expirations = new Dictionary<string, DateTime?>();
 
             foreach (var t in _state.transactions)
             {
@@ -252,6 +253,7 @@ namespace TNGame.IAP
             {
                 var active = s.expirationTicks > now.Ticks;
                 if (active) activeSubs.Add(s.storeProductId);
+                expirations[s.storeProductId] = new DateTime(s.expirationTicks, DateTimeKind.Utc);
                 if (!purchased.Contains(s.storeProductId)) purchased.Add(s.storeProductId);
 
                 var def = _context.Config.FindByStoreId(s.storeProductId);
@@ -268,7 +270,8 @@ namespace TNGame.IAP
                 entitlements[def.entitlementId] = new EntitlementStatus(def.entitlementId, true, storeId, null, false, null, true, "MOCK", "NORMAL");
             }
 
-            return new CustomerSnapshot(_state.appUserId, new List<EntitlementStatus>(entitlements.Values), activeSubs, purchased, transactions, false, now);
+            return new CustomerSnapshot(_state.appUserId, new List<EntitlementStatus>(entitlements.Values), activeSubs, purchased, transactions, false, now,
+                expirations);
         }
 
         private ProductInfo ToInfo(ProductDefinition p)
