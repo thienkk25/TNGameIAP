@@ -9,7 +9,7 @@ namespace TNGame.IAP
     /// One-line API for the whole IAP system. (API một dòng cho toàn bộ hệ thống IAP.)
     /// <code>
     /// GameIAP.Buy("gems_100", result =&gt; { if (result.IsSuccess) ShowToast("+100 gems"); });
-    /// if (GameIAP.IsVip) EnableVipPerks();
+    /// if (GameIAP.HasEntitlement("vip")) EnableVipPerks();
     /// long gems = GameIAP.GetItem("gem");
     /// </code>
     /// </summary>
@@ -250,7 +250,8 @@ namespace TNGame.IAP
 
         // ------------------------------------------------------------------ entitlements (Quyền lợi)
 
-        /// <summary>Is the VIP entitlement (IAPConfig.vipEntitlementId) active? (VIP có đang hoạt động?)</summary>
+        /// <summary>Deprecated shortcut for HasEntitlement(IAPConfig.vipEntitlementId). (Lối tắt cũ, dùng HasEntitlement.)</summary>
+        [Obsolete("Use GameIAP.HasEntitlement(\"vip\") with your entitlement id. (Dùng GameIAP.HasEntitlement(\"vip\").)")]
         public static bool IsVip => s_manager != null && s_manager.Entitlements.IsVip;
 
         public static bool HasEntitlement(string entitlementId)

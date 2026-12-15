@@ -72,7 +72,8 @@ namespace TNGame.IAP
             return false;
         }
 
-        /// <summary>Shortcut for the VIP entitlement configured in IAPConfig. (Lối tắt cho quyền lợi VIP.)</summary>
+        /// <summary>Deprecated shortcut for IsActive(IAPConfig.vipEntitlementId). (Lối tắt cũ, dùng IsActive.)</summary>
+        [Obsolete("Use IsActive(\"vip\") with your entitlement id. (Dùng IsActive(\"vip\").)")]
         public bool IsVip => IsActive(_vipId);
 
         /// <summary>

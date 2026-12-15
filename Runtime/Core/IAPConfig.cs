@@ -77,7 +77,11 @@ namespace TNGame.IAP
 
         public IAPLogLevel logLevel = IAPLogLevel.Warning;
 
-        [Tooltip("Entitlement checked by GameIAP.IsVip. (Quyền lợi dùng cho GameIAP.IsVip.)")]
+        /// <summary>
+        /// Deprecated: only read by the obsolete GameIAP.IsVip. Check entitlements with GameIAP.HasEntitlement("id").
+        /// (Không dùng nữa: chỉ phục vụ GameIAP.IsVip cũ. Hãy kiểm tra bằng GameIAP.HasEntitlement("id").)
+        /// </summary>
+        [HideInInspector]
         public string vipEntitlementId = "vip";
 
         [Header("Validation (Xác minh)")]
@@ -262,6 +266,7 @@ namespace TNGame.IAP
             return this;
         }
 
+        [Obsolete("Check entitlements with GameIAP.HasEntitlement(\"id\") instead. (Dùng GameIAP.HasEntitlement(\"id\").)")]
         public IAPConfig WithVipEntitlement(string entitlementId)
         {
             vipEntitlementId = entitlementId;

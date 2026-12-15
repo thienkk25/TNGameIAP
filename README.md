@@ -15,7 +15,7 @@ GameIAP.Buy("gems_100", result =>
     if (result.IsSuccess) ShowToast("+100 gems!");   // rewards are already in the inventory (thưởng đã vào kho)
 });
 
-if (GameIAP.IsVip) EnableVipPerks();                  // entitlement "vip" (quyền lợi "vip")
+if (GameIAP.HasEntitlement("vip")) EnableVipPerks();  // entitlement "vip" (quyền lợi "vip")
 long gems = GameIAP.GetItem("gem");
 ```
 
@@ -50,7 +50,7 @@ The system has four layers. Your game only talks to `GameIAP`. *(Hệ thống c�
 │ Unity Game                                                           │
 │ Shop UI · Player Inventory · Game Economy                            │
 └───────────────────────────────┬──────────────────────────────────────┘
-                                │  GameIAP.Buy / IsVip / GetItem ...
+                                │  GameIAP.Buy / HasEntitlement / GetItem
                                 │  (internal API · API nội bộ)
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ Game IAP Manager  (TNGame.IAP)                                       │
@@ -326,7 +326,6 @@ GameIAP.Initialize(config);
 | `autoInitialize` | on | Initialize after the first scene loads. Turn off to call `GameIAP.Initialize` yourself (e.g. after login / GDPR consent). *(Tự khởi tạo sau scene đầu. Tắt nếu muốn tự gọi, ví dụ sau đăng nhập / đồng ý GDPR.)* |
 | `storeMode` | Auto | `Auto`: Editor uses Mock, devices use RevenueCat. `RevenueCat`: always RevenueCat. `Mock`: always Mock (blocked in release builds). *(Auto: Editor dùng Mock, thiết bị dùng RevenueCat. Mock bị chặn ở bản release.)* |
 | `logLevel` | Warning | `None` … `Verbose`. Also sets the RevenueCat log level. *(Cũng đặt mức log của RevenueCat.)* |
-| `vipEntitlementId` | `vip` | Entitlement used by `GameIAP.IsVip`. *(Quyền lợi dùng cho `GameIAP.IsVip`.)* |
 | `enableSignatureVerification` | on | RevenueCat *Informational* entitlement verification. *(Bật xác minh chữ ký phản hồi.)* |
 | `rejectFailedVerification` | on | Do not deliver when verification **failed**. *(Không trao khi xác minh thất bại.)* |
 | `validationTimeoutSeconds` | 15 | Max wait for each custom validator. *(Thời gian chờ tối đa cho mỗi validator tuỳ chỉnh.)* |
@@ -450,8 +449,11 @@ ProductInfo info = GameIAP.GetProduct("gems_100");                 // Title, Des
 
 ### 8.6 VIP and entitlements (VIP và quyền lợi)
 
+An **entitlement** is what the player gets (`vip`, `no_ads`); a **product** is what you sell (`vip_monthly`, `vip_yearly`). Several products can unlock the same entitlement, so the game only checks the entitlement id, whatever the player bought. Create entitlements and attach products in the RevenueCat dashboard, and set the same `entitlementId` on each product in the config (used by the Mock store in the Editor).
+*(**Entitlement** là quyền người chơi có (`vip`, `no_ads`); **product** là gói bạn bán (`vip_monthly`, `vip_yearly`). Nhiều gói có thể mở cùng một quyền, nên game chỉ cần kiểm tra id quyền lợi, bất kể người chơi mua gói nào. Tạo entitlement và gắn gói trên RevenueCat dashboard, rồi đặt cùng `entitlementId` cho từng product trong config (để Mock trong Editor chạy giống thật).)*
+
 ```csharp
-if (GameIAP.IsVip) coinMultiplier = 2;                       // IAPConfig.vipEntitlementId
+if (GameIAP.HasEntitlement("vip")) coinMultiplier = 2;       // entitlement id from RevenueCat
 if (GameIAP.HasEntitlement("no_ads")) ads.HideBanner();
 
 EntitlementStatus vip = GameIAP.GetEntitlement("vip");
@@ -465,8 +467,8 @@ if (vip != null && vip.IsActive)
 GameIAP.RefreshEntitlements();   // force a sync, e.g. when the shop opens (đồng bộ lại, ví dụ khi mở shop)
 ```
 
-No code: add **IAP Entitlement Gate** (empty id = VIP) and fill `Show When Active` (VIP badge) / `Show When Inactive` (banner ad, "Go VIP" button).
-*(Không cần code: thêm **IAP Entitlement Gate** (để trống id = VIP), điền `Show When Active` (huy hiệu VIP) / `Show When Inactive` (banner, nút "Lên VIP").)*
+No code: add **IAP Entitlement Gate**, set `Entitlement Id` (default `vip`, or `no_ads`…), and fill `Show When Active` (VIP badge) / `Show When Inactive` (banner ad, "Go VIP" button).
+*(Không cần code: thêm **IAP Entitlement Gate**, đặt `Entitlement Id` (mặc định `vip`, hoặc `no_ads`…), rồi điền `Show When Active` (huy hiệu VIP) / `Show When Inactive` (banner, nút "Lên VIP").)*
 
 ### 8.7 Inventory (Kho đồ)
 
@@ -545,7 +547,6 @@ GameIAP.WhenReady(() => shopButton.interactable = true);
 ```csharp
 var config = IAPConfig.Create()
     .WithApiKeys("appl_XXXX", "goog_XXXX")
-    .WithVipEntitlement("vip")
     .AddConsumable("gems_100", new Reward("gem", 100))
     .AddConsumable("starter_pack", new Reward("gem", 500), new Reward("coin", 5000))
     .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
@@ -690,7 +691,7 @@ python3 .github/scripts/check_package.py
 | `Restore(cb)`, `RestoreAsync()` | Restore purchases. *(Khôi phục.)* |
 | `IsPurchasing` | A purchase is running. *(Đang mua.)* |
 | `GetProduct(id)`, `Products`, `GetPrice(id, fallback)` | Localized product info. *(Thông tin sản phẩm.)* |
-| `IsVip`, `HasEntitlement(id)`, `GetEntitlement(id)`, `RefreshEntitlements(cb)` | Entitlements. *(Quyền lợi.)* |
+| `HasEntitlement(id)`, `GetEntitlement(id)`, `RefreshEntitlements(cb)` | Entitlements. *(Quyền lợi.)* |
 | `GetItem`, `HasItem`, `AddItem`, `TrySpendItem`, `OwnsProduct` | Inventory. *(Kho đồ.)* |
 | `AddValidator`, `RemoveValidator` | Extra validation, callable before init. *(Xác minh bổ sung, gọi được trước khi khởi tạo.)* |
 | `SetRewardHandler(IRewardHandler)` | Route rewards to your economy, callable before init. *(Chuyển thưởng sang kinh tế riêng.)* |
@@ -707,7 +708,7 @@ python3 .github/scripts/check_package.py
 | `PurchaseService` | `Buy`, `BuyPackage`, `Restore`, `IsPurchasing`, `GetPendingDeliveries`, `RetryPendingDeliveries`, events `PurchaseStarted`, `PurchaseCompleted` |
 | `ValidationService` | `AddValidator`, `RemoveValidator`, `ClearValidators`, `UseBuiltInValidator` |
 | `InventoryService` | `Get`, `Has`, `Add`, `TrySpend`, `Set`, `All`, `OwnsProduct`, `ApplyServerBalances`, `RewardHandler`, `ResetLocalData`, events `ItemChanged`, `RewardGranted` |
-| `EntitlementService` | `IsActive`, `IsVip`, `Get`, `GetFromSource`, `All`, `Active`, `SetExternal`, `ClearExternal`, `ExternalSources`, `LastSyncUtc`, `IsFromCache`, `CheckExpirations`, `ClearCache`, events `Changed`, `EntitlementChanged` |
+| `EntitlementService` | `IsActive`, `Get`, `GetFromSource`, `All`, `Active`, `SetExternal`, `ClearExternal`, `ExternalSources`, `LastSyncUtc`, `IsFromCache`, `CheckExpirations`, `ClearCache`, events `Changed`, `EntitlementChanged` |
 
 ### Main types (Kiểu dữ liệu chính)
 
@@ -870,8 +871,8 @@ A plain synchronous `IIAPStorage` still works too: `GameIAP.CustomStorage = new 
 
 ### 12.5 Entitlements from your server (Quyền lợi từ server)
 
-VIP from an event, a pre-registration gift, support compensation… Implement `IEntitlementProvider`. The result is merged with RevenueCat: `GameIAP.IsVip` / `HasEntitlement` are true if **any** source is active, and `GetEntitlement` returns the best status (active, latest expiry, lifetime first). Full example: `Samples~/QuickStart/ServerEntitlementProvider.cs`.
-*(VIP từ event, quà đăng ký trước, đền bù… Cài `IEntitlementProvider`. Kết quả gộp với RevenueCat: `IsVip` / `HasEntitlement` đúng nếu **bất kỳ** nguồn nào đang hoạt động; `GetEntitlement` trả trạng thái tốt nhất.)*
+VIP from an event, a pre-registration gift, support compensation… Implement `IEntitlementProvider`. The result is merged with RevenueCat: `GameIAP.HasEntitlement` is true if **any** source is active, and `GetEntitlement` returns the best status (active, latest expiry, lifetime first). Full example: `Samples~/QuickStart/ServerEntitlementProvider.cs`.
+*(VIP từ event, quà đăng ký trước, đền bù… Cài `IEntitlementProvider`. Kết quả gộp với RevenueCat: `HasEntitlement` đúng nếu **bất kỳ** nguồn nào đang hoạt động; `GetEntitlement` trả trạng thái tốt nhất.)*
 
 ```csharp
 public class MyEntitlements : IEntitlementProvider

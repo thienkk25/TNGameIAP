@@ -177,9 +177,16 @@ namespace TNGame.IAP.Editor
 
             if (Application.isPlaying && GameIAP.Manager != null)
             {
-                EditorGUILayout.HelpBox("Runtime: " + GameIAP.State + " | store " + GameIAP.Manager.Store.Name + " | VIP " + GameIAP.IsVip +
-                                        "\nUser: " + GameIAP.AppUserId, MessageType.None);
+                EditorGUILayout.HelpBox("Runtime: " + GameIAP.State + " | store " + GameIAP.Manager.Store.Name + 
+                                        "\nUser: " + GameIAP.AppUserId +
+                                        "\nActive entitlements: " + ActiveEntitlements(), MessageType.None);
             }
+        }
+
+        private static string ActiveEntitlements()
+        {
+            var active = GameIAP.Manager.Entitlements.Active;
+            return active.Count == 0 ? "none" : string.Join(", ", active.Select(e => e.Id));
         }
 
         /// <summary>Which store the Editor and the next build use. (Store mà Editor và bản build kế tiếp sẽ dùng.)</summary>
@@ -250,7 +257,6 @@ namespace TNGame.IAP.Editor
             var items = config.products.Where(p => p?.rewards != null).SelectMany(p => p.rewards)
                 .Where(r => r != null && !string.IsNullOrEmpty(r.itemId)).Select(r => r.itemId).Distinct().ToList();
             var entitlements = config.products.Where(p => p != null && p.HasEntitlement).Select(p => p.entitlementId).ToList();
-            if (!string.IsNullOrEmpty(config.vipEntitlementId)) entitlements.Add(config.vipEntitlementId);
             entitlements = entitlements.Distinct().ToList();
 
             var sb = new StringBuilder();

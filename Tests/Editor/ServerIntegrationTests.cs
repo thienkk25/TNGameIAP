@@ -204,7 +204,7 @@ namespace TNGame.IAP.Tests
             provider.Items.Add(new EntitlementStatus("vip", true, null, _now.AddDays(1), store: "SERVER"));
             Init(m => m.AddEntitlementProvider(provider));
 
-            Assert.IsTrue(_manager.Entitlements.IsVip);
+            Assert.IsTrue(_manager.Entitlements.IsActive("vip"));
             Assert.AreEqual("SERVER", _manager.Entitlements.Get("vip").Store);
 
             // The store subscription lasts longer, so it becomes the reported status. (Gói store dài hơn nên được ưu tiên.)
@@ -214,7 +214,7 @@ namespace TNGame.IAP.Tests
             // Server removes its VIP; the store one keeps VIP active. (Server gỡ VIP, VIP từ store vẫn còn.)
             provider.Items.Clear();
             _manager.RefreshExternalEntitlements(null);
-            Assert.IsTrue(_manager.Entitlements.IsVip);
+            Assert.IsTrue(_manager.Entitlements.IsActive("vip"));
         }
 
         [Test]
@@ -223,14 +223,14 @@ namespace TNGame.IAP.Tests
             var provider = new FakeEntitlementProvider();
             provider.Items.Add(new EntitlementStatus("vip", true, null, _now.AddDays(1), store: "SERVER"));
             Init(m => m.AddEntitlementProvider(provider));
-            Assert.IsTrue(_manager.Entitlements.IsVip);
+            Assert.IsTrue(_manager.Entitlements.IsActive("vip"));
 
             provider.Fail = true;
             _manager.RefreshExternalEntitlements(null);
-            Assert.IsTrue(_manager.Entitlements.IsVip, "cached server entitlement survives a network error");
+            Assert.IsTrue(_manager.Entitlements.IsActive("vip"), "cached server entitlement survives a network error");
 
             _now = _now.AddDays(2);
-            Assert.IsFalse(_manager.Entitlements.IsVip, "expires offline");
+            Assert.IsFalse(_manager.Entitlements.IsActive("vip"), "expires offline");
         }
 
         [Test]

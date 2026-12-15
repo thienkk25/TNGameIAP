@@ -27,7 +27,7 @@ namespace TNGame.IAP.Samples
 
         private void Apply()
         {
-            var vip = GameIAP.IsVip;                         // entitlement "vip"
+            var vip = GameIAP.HasEntitlement("vip");         // entitlement "vip" (RevenueCat)
             var noAds = vip || GameIAP.HasEntitlement("no_ads");
 
             if (vipBadge) vipBadge.SetActive(vip);
@@ -46,7 +46,7 @@ namespace TNGame.IAP.Samples
         /// <summary>Example of a VIP-only reward. (Ví dụ phần thưởng chỉ dành cho VIP.)</summary>
         public void ClaimVipDailyGems()
         {
-            if (!GameIAP.IsVip) return;
+            if (!GameIAP.HasEntitlement("vip")) return;
             GameIAP.AddItem("gem", 50);
         }
     }

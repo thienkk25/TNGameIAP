@@ -108,14 +108,14 @@ namespace TNGame.IAP.Tests
             var changes = new List<KeyValuePair<string, bool>>();
             _manager.Entitlements.EntitlementChanged += (id, active) => changes.Add(new KeyValuePair<string, bool>(id, active));
 
-            Assert.IsFalse(_manager.Entitlements.IsVip);
+            Assert.IsFalse(_manager.Entitlements.IsActive("vip"));
             Assert.AreEqual(PurchaseStatus.Success, Buy("vip_monthly").Status);
-            Assert.IsTrue(_manager.Entitlements.IsVip);
+            Assert.IsTrue(_manager.Entitlements.IsActive("vip"));
             Assert.IsNotNull(_manager.Entitlements.Get("vip").ExpirationDateUtc);
 
             // Offline expiry: clock moves past expiration. (Hết hạn khi offline.)
             _now = _now.AddDays(31);
-            Assert.IsFalse(_manager.Entitlements.IsVip);
+            Assert.IsFalse(_manager.Entitlements.IsActive("vip"));
             _manager.Entitlements.CheckExpirations();
 
             CollectionAssert.Contains(changes, new KeyValuePair<string, bool>("vip", true));
@@ -205,7 +205,7 @@ namespace TNGame.IAP.Tests
 
             CreateManager();
             Assert.AreEqual(100, _manager.Inventory.Get("gem"));
-            Assert.IsTrue(_manager.Entitlements.IsVip);
+            Assert.IsTrue(_manager.Entitlements.IsActive("vip"));
         }
 
         [Test]
@@ -216,7 +216,7 @@ namespace TNGame.IAP.Tests
 
             // New session where the store cannot be reached: cached entitlement is still used.
             var offline = new IAPManager(_config, new OfflineStore(), _storage, new ImmediateScheduler(), () => _now);
-            Assert.IsTrue(offline.Entitlements.IsVip);
+            Assert.IsTrue(offline.Entitlements.IsActive("vip"));
             Assert.IsTrue(offline.Entitlements.IsFromCache);
             offline.Dispose();
         }

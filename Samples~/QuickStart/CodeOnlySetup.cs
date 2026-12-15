@@ -13,7 +13,6 @@ namespace TNGame.IAP.Samples
         {
             var config = IAPConfig.Create()
                 .WithApiKeys("appl_XXXXXXXX", "goog_XXXXXXXX")
-                .WithVipEntitlement("vip")
                 .AddConsumable("gems_100", new Reward("gem", 100))
                 .AddConsumable("gems_500", new Reward("gem", 500), new Reward("coin", 1000))
                 .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
