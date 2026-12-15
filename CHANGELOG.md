@@ -2,12 +2,6 @@
 
 All notable changes to this package are documented here. (Mọi thay đổi đáng chú ý của package được ghi tại đây.)
 
-## [Unreleased]
-
-### Changed (Thay đổi)
-- Product inspector hides **Is Vip** and **Entitlement Id** for Consumable products. If an old value is still set, the field stays visible with a warning and a **Clear** button. (Ẩn Is Vip và Entitlement Id với gói Consumable; còn giá trị cũ thì hiện kèm cảnh báo và nút Clear.)
-- Product warnings are bilingual and say how to fix the problem, per product type. (Cảnh báo song ngữ, nói rõ cách sửa theo từng loại gói.)
-
 ## [2.0.0] - 2026-12-15
 
 ### Added (Thêm mới)
@@ -19,6 +13,10 @@ All notable changes to this package are documented here. (Mọi thay đổi đá
 - `GameIAP.HasTimed`, `GetTimeLeft`, `AddTime`; `RewardGrant.Type`, `Duration`, `Data`, `ProductId`. (API cho phần thưởng có thời hạn.)
 - Rewards inspector shows only the fields of the chosen type, a duration editor (days / hours / minutes) and a hint on how to check it in code. (Inspector chỉ hiện ô cần thiết, kèm gợi ý code.)
 - Sample `CustomRewardExample`. (Sample mới.)
+
+### Changed (Thay đổi)
+- Product inspector hides **Is Vip** and **Entitlement Id** for Consumable products. If an old value is still set, the field stays visible with a warning and a **Clear** button. (Ẩn Is Vip và Entitlement Id với gói Consumable; còn giá trị cũ thì hiện kèm cảnh báo và nút Clear.)
+- Product warnings are bilingual and say how to fix the problem, per product type. (Cảnh báo song ngữ, nói rõ cách sửa theo từng loại gói.)
 
 ### Changed, breaking (Thay đổi, không tương thích ngược)
 - **VIP is set per product**: tick **Is Vip** (`ProductDefinition.isVip`) and buying that product makes `GameIAP.IsVip` true, forever for Non-Consumable and while active for Subscription. No RevenueCat entitlement needed. Builders `AddVipSubscription`, `AddVipLifetime`; event `GameIAP.VipChanged`; `GameIAP.VipEntitlementId` for server-granted VIP. (VIP đặt theo từng gói: tick Is Vip, mua là `IsVip` = true, không cần entitlement.)
