@@ -61,6 +61,14 @@ namespace TNGame.IAP
                 return;
             }
 
+            if (!product.IsAvailable)
+            {
+                Finish(PurchaseResult.Fail(PurchaseStatus.ProductNotFound, product, productId,
+                    new IAPError(IAPErrorCode.ProductUnavailable, "'" + product.id + "' is " + product.PlatformsLabel +
+                                                                  " and is not sold on this platform. (Gói này không bán trên nền tảng này.)")), callback, false);
+                return;
+            }
+
             if (IsPurchasing)
             {
                 Finish(PurchaseResult.Fail(PurchaseStatus.PurchaseInProgress, product, productId,

@@ -176,7 +176,13 @@ namespace TNGame.IAP
         /// <summary>Reload localized prices from the store. (Tải lại giá bản địa hoá.)</summary>
         public void RefreshProducts(Action<bool, IAPError> callback)
         {
-            Store.FetchProducts(Config.products, (infos, error) =>
+            var sold = new List<ProductDefinition>();
+            foreach (var def in Config.products)
+            {
+                if (def != null && def.IsAvailable) sold.Add(def);
+            }
+
+            Store.FetchProducts(sold, (infos, error) =>
             {
                 if (error != null) IAPLog.Warning("Could not load products: " + error);
                 if (infos != null)
@@ -190,9 +196,9 @@ namespace TNGame.IAP
                         _products[def.id] = info;
                     }
 
-                    foreach (var def in Config.products)
+                    foreach (var def in sold)
                     {
-                        if (def != null && !string.IsNullOrEmpty(def.id) && !_products.ContainsKey(def.id))
+                        if (!string.IsNullOrEmpty(def.id) && !_products.ContainsKey(def.id))
                             IAPLog.Warning("Store did not return product '" + def.StoreProductId + "'. Check the product id in App Store Connect / Play Console / RevenueCat.");
                     }
 

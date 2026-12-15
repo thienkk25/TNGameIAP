@@ -4,10 +4,11 @@ using UnityEngine;
 namespace TNGame.IAP.Editor
 {
     /// <summary>
-    /// Shows only the fields that fit the product type: a Consumable hides "Is Vip" and "Entitlement Id".
-    /// If an old value is still set there, the field stays visible with a one-click fix.
-    /// (Chỉ hiện ô hợp với loại sản phẩm: Consumable ẩn "Is Vip" và "Entitlement Id". Nếu ô đó còn giá trị cũ
-    /// thì vẫn hiện, kèm nút sửa một chạm.)
+    /// Shows only the fields that apply: a Consumable hides "Is Vip" and "Entitlement Id"; an Apple Only product hides
+    /// "Google Product Id" and a Google Only product hides "Apple Product Id". If an old value is still set there,
+    /// the field stays visible with a one-click fix.
+    /// (Chỉ hiện ô áp dụng: Consumable ẩn "Is Vip" và "Entitlement Id"; Apple Only ẩn "Google Product Id", Google Only
+    /// ẩn "Apple Product Id". Nếu ô đó còn giá trị cũ thì vẫn hiện, kèm nút sửa một chạm.)
     /// </summary>
     [CustomPropertyDrawer(typeof(ProductDefinition))]
     internal sealed class ProductDefinitionDrawer : PropertyDrawer
@@ -62,6 +63,7 @@ namespace TNGame.IAP.Editor
         private static void ForEachChild(SerializedProperty property, System.Action<SerializedProperty, string> visit)
         {
             var consumable = (ProductType)property.FindPropertyRelative("type").enumValueIndex == ProductType.Consumable;
+            var platforms = (ProductPlatforms)property.FindPropertyRelative("platforms").enumValueIndex;
 
             var child = property.Copy();
             var end = property.GetEndProperty();
@@ -69,27 +71,36 @@ namespace TNGame.IAP.Editor
             while (!SerializedProperty.EqualContents(child, end))
             {
                 string fix = null;
-                var show = true;
-                if (consumable)
+                switch (child.name)
                 {
-                    switch (child.name)
-                    {
-                        case "isVip":
-                            show = child.boolValue;
-                            fix = "Consumable cannot be VIP (it is used up). Untick, or change Type to Non Consumable / Subscription.\n" +
-                                  "(Gói tiêu hao không làm VIP được. Bỏ tick, hoặc đổi Type sang Non Consumable / Subscription.)";
-                            break;
-                        case "entitlementId":
-                            show = !string.IsNullOrEmpty(child.stringValue);
-                            fix = "Consumable does not use Entitlement Id; what the player gets goes in Rewards.\n" +
-                                  "(Gói tiêu hao không dùng Entitlement Id; thứ người chơi nhận nằm ở Rewards.)";
-                            break;
-                    }
+                    case "isVip" when consumable:
+                        fix = "Consumable cannot be VIP (it is used up). Untick, or change Type to Non Consumable / Subscription.\n" +
+                              "(Gói tiêu hao không làm VIP được. Bỏ tick, hoặc đổi Type sang Non Consumable / Subscription.)";
+                        break;
+                    case "entitlementId" when consumable:
+                        fix = "Consumable does not use Entitlement Id; what the player gets goes in Rewards.\n" +
+                              "(Gói tiêu hao không dùng Entitlement Id; thứ người chơi nhận nằm ở Rewards.)";
+                        break;
+                    case "googleProductId" when platforms == ProductPlatforms.AppleOnly:
+                        fix = "Apple Only: Google Product Id is not used. Clear it, or set Platforms to All.\n" +
+                              "(Chỉ Apple: không dùng Google Product Id. Xoá đi, hoặc đặt Platforms = All.)";
+                        break;
+                    case "appleProductId" when platforms == ProductPlatforms.GoogleOnly:
+                        fix = "Google Only: Apple Product Id is not used. Clear it, or set Platforms to All.\n" +
+                              "(Chỉ Google: không dùng Apple Product Id. Xoá đi, hoặc đặt Platforms = All.)";
+                        break;
                 }
 
-                if (show) visit(child, consumable && fix != null ? fix : null);
+                // A field that does not apply is hidden, unless it still holds a value. (Ô không áp dụng thì ẩn, trừ khi còn giá trị.)
+                if (fix == null) visit(child, null);
+                else if (HasValue(child)) visit(child, fix);
                 if (!child.NextVisible(false)) break;
             }
+        }
+
+        private static bool HasValue(SerializedProperty field)
+        {
+            return field.propertyType == SerializedPropertyType.Boolean ? field.boolValue : !string.IsNullOrEmpty(field.stringValue);
         }
 
         private static void DrawFix(Rect box, SerializedProperty field, string message)

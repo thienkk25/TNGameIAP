@@ -13,9 +13,11 @@ All notable changes to this package are documented here. (Mọi thay đổi đá
 - `GameIAP.HasTimed`, `GetTimeLeft`, `AddTime`; `RewardGrant.Type`, `Duration`, `Data`, `ProductId`. (API cho phần thưởng có thời hạn.)
 - Rewards inspector shows only the fields of the chosen type, a duration editor (days / hours / minutes) and a hint on how to check it in code. (Inspector chỉ hiện ô cần thiết, kèm gợi ý code.)
 - Sample `CustomRewardExample`. (Sample mới.)
+- Product **Platforms** (`ProductDefinition.platforms`): `All`, `AppleOnly` or `GoogleOnly`. On the other platform the product is not loaded, `GameIAP.GetProduct` returns `null`, `Buy` fails with `ProductNotFound` and the Mock store hides it (in the Editor it follows the active build target). Builder `IAPConfig.SetPlatforms`. (Chọn nền tảng bán từng gói; ở nền tảng còn lại gói bị ẩn và không mua được.)
 
 ### Changed (Thay đổi)
 - Product inspector hides **Is Vip** and **Entitlement Id** for Consumable products. If an old value is still set, the field stays visible with a warning and a **Clear** button. (Ẩn Is Vip và Entitlement Id với gói Consumable; còn giá trị cũ thì hiện kèm cảnh báo và nút Clear.)
+- Product inspector hides **Google Product Id** for Apple Only products and **Apple Product Id** for Google Only products. (Ẩn ô mã store không dùng tới.)
 - Product warnings are bilingual and say how to fix the problem, per product type. (Cảnh báo song ngữ, nói rõ cách sửa theo từng loại gói.)
 
 ### Changed, breaking (Thay đổi, không tương thích ngược)

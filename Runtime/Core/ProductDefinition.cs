@@ -17,6 +17,28 @@ namespace TNGame.IAP
         Subscription = 2
     }
 
+    /// <summary>Which stores sell a product. (Store nào bán sản phẩm.)</summary>
+    public enum ProductPlatforms
+    {
+        /// <summary>App Store and Google Play. (Cả App Store và Google Play.)</summary>
+        All = 0,
+
+        /// <summary>Only App Store builds: iOS, iPadOS, tvOS, macOS, visionOS. (Chỉ bản build Apple.)</summary>
+        AppleOnly = 1,
+
+        /// <summary>Only Android builds: Google Play (and Amazon). (Chỉ bản build Android.)</summary>
+        GoogleOnly = 2
+    }
+
+    /// <summary>Store family of the current build. (Nhóm store của bản build hiện tại.)</summary>
+    internal enum StoreFamily
+    {
+        /// <summary>Windows / Linux / WebGL: no platform filter. (Không lọc theo nền tảng.)</summary>
+        Other = 0,
+        Apple = 1,
+        Google = 2
+    }
+
     /// <summary>What a reward does when the product is bought. (Phần thưởng làm gì khi mua sản phẩm.)</summary>
     public enum RewardType
     {
@@ -141,6 +163,12 @@ namespace TNGame.IAP
                  "(Mua sản phẩm này thì GameIAP.IsVip = true: vĩnh viễn với Non-Consumable, trong thời hạn với Subscription.)")]
         public bool isVip;
 
+        [Tooltip("Which stores sell this product. On the other platform it is not loaded, GetProduct returns null and Buy fails. " +
+                 "In the Editor this follows the active build target. " +
+                 "(Store nào bán gói này. Ở nền tảng còn lại gói không được tải, GetProduct trả về null và Buy báo lỗi. " +
+                 "Trong Editor theo build target đang chọn.)")]
+        public ProductPlatforms platforms = ProductPlatforms.All;
+
         [Tooltip("App Store product id. Empty = same as Id. (Mã sản phẩm App Store, để trống = giống Id.)")]
         public string appleProductId;
 
@@ -172,18 +200,55 @@ namespace TNGame.IAP
 
         public bool HasEntitlement => !string.IsNullOrEmpty(entitlementId);
 
+        /// <summary>
+        /// True when this build's store sells the product (see <see cref="platforms"/>).
+        /// (Đúng khi store của bản build này bán sản phẩm.)
+        /// </summary>
+        public bool IsAvailable => IsAvailableOn(CurrentStore);
+
+        /// <summary>Tests can pretend to be another platform. (Test có thể giả lập nền tảng khác.)</summary>
+        internal static StoreFamily? StoreOverride;
+
+        internal static StoreFamily CurrentStore
+        {
+            get
+            {
+                if (StoreOverride.HasValue) return StoreOverride.Value;
+#if UNITY_IOS || UNITY_VISIONOS || UNITY_TVOS || UNITY_STANDALONE_OSX
+                return StoreFamily.Apple;
+#elif UNITY_ANDROID
+                return StoreFamily.Google;
+#else
+                return StoreFamily.Other;
+#endif
+            }
+        }
+
+        internal bool IsAvailableOn(StoreFamily store)
+        {
+            switch (platforms)
+            {
+                case ProductPlatforms.AppleOnly: return store != StoreFamily.Google;
+                case ProductPlatforms.GoogleOnly: return store != StoreFamily.Apple;
+                default: return true;
+            }
+        }
+
+        /// <summary>"Apple only" / "Google only" / "all platforms". (Tên nền tảng để ghi log.)</summary>
+        internal string PlatformsLabel =>
+            platforms == ProductPlatforms.AppleOnly ? "Apple only" : platforms == ProductPlatforms.GoogleOnly ? "Google only" : "all platforms";
+
         /// <summary>Store product id for the platform the game is running on. (Mã store cho nền tảng hiện tại.)</summary>
         public string StoreProductId
         {
             get
             {
-#if UNITY_IOS || UNITY_VISIONOS || UNITY_TVOS || UNITY_STANDALONE_OSX
-                return string.IsNullOrEmpty(appleProductId) ? id : appleProductId;
-#elif UNITY_ANDROID
-                return string.IsNullOrEmpty(googleProductId) ? id : googleProductId;
-#else
-                return id;
-#endif
+                switch (CurrentStore)
+                {
+                    case StoreFamily.Apple: return string.IsNullOrEmpty(appleProductId) ? id : appleProductId;
+                    case StoreFamily.Google: return string.IsNullOrEmpty(googleProductId) ? id : googleProductId;
+                    default: return id;
+                }
             }
         }
 

@@ -68,7 +68,7 @@ namespace TNGame.IAP
             var list = new List<ProductInfo>();
             foreach (var p in products)
             {
-                if (p == null) continue;
+                if (p == null || !p.IsAvailable) continue;
                 list.Add(ToInfo(p));
             }
 
@@ -119,7 +119,7 @@ namespace TNGame.IAP
         public void PurchasePackage(string offeringId, string packageId, Action<StorePurchaseResult> done)
         {
             var product = _context.Config.FindProduct(packageId);
-            if (product == null)
+            if (product == null || !product.IsAvailable)
             {
                 Respond(() => done(StorePurchaseResult.Failure(PurchaseStatus.ProductNotFound, packageId,
                     new IAPError(IAPErrorCode.ProductNotFound, "Mock: package '" + packageId + "' not found in offering '" + offeringId + "'."))));
@@ -139,7 +139,7 @@ namespace TNGame.IAP
             var packages = new List<PackageInfo>();
             foreach (var p in _context.Config.products)
             {
-                if (p == null || string.IsNullOrEmpty(p.id)) continue;
+                if (p == null || string.IsNullOrEmpty(p.id) || !p.IsAvailable) continue;
                 packages.Add(new PackageInfo(p.id, "default", p.type == ProductType.Subscription ? "MONTHLY" : "CUSTOM", ToInfo(p)));
             }
 

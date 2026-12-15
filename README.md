@@ -345,6 +345,7 @@ GameIAP.Initialize(config);
 |---|---|
 | `id` | Id used in game code (`GameIAP.Buy(id)`), and the store id when no override is set. *(Id dùng trong code game, và là id store nếu không ghi đè.)* |
 | `type` | `Consumable` (buy many times), `NonConsumable` (once, forever), `Subscription` (auto-renewing). *(Tiêu hao / vĩnh viễn / đăng ký tự gia hạn.)* |
+| `platforms` | `All` (default), `AppleOnly` or `GoogleOnly`. On the other platform the product is not loaded and cannot be bought, see [8.5](#85-prices-giá). *(Nền tảng bán gói: tất cả, chỉ Apple, chỉ Google. Ở nền tảng còn lại gói không được tải và không mua được.)* |
 | `appleProductId` / `googleProductId` | Optional per-store id. *(Id riêng cho từng store, tuỳ chọn.)* |
 | `isVip` | Tick it and buying this product makes `GameIAP.IsVip` true: forever for Non-Consumable, while active for Subscription. Not for Consumable. *(Tick thì mua sản phẩm này `GameIAP.IsVip` = true: vĩnh viễn với Non-Consumable, trong thời hạn với Subscription.)* |
 | `entitlementId` | Optional. RevenueCat entitlement unlocked by this product, e.g. `no_ads`, checked with `GameIAP.HasEntitlement`. Not needed for VIP. *(Tuỳ chọn. Quyền lợi RevenueCat mà sản phẩm mở khoá, kiểm tra bằng `HasEntitlement`. VIP không cần.)* |
@@ -448,6 +449,14 @@ void OnPurchase(PurchaseResult r)
 ```csharp
 priceLabel.text = GameIAP.GetPrice("gems_100", fallback: "...");   // "$0.99", "25.000 ₫"
 ProductInfo info = GameIAP.GetProduct("gems_100");                 // Title, Description, Price, CurrencyCode
+```
+
+**Products on one platform only** *(Gói chỉ bán trên một nền tảng)*: set **Platforms** to `Apple Only` or `Google Only`. On the other platform the product is not loaded (no "Store did not return product" warning), `GetProduct` returns `null` and `Buy` fails with `ProductNotFound`. In the Editor this follows the active build target, so the Mock store hides it too. Products bought on the other platform still count after `GameIAP.LogIn` with the same account.
+*(Đặt **Platforms** = `Apple Only` hoặc `Google Only`. Ở nền tảng còn lại gói không được tải (không còn cảnh báo "Store did not return product"), `GetProduct` trả về `null` và `Buy` báo `ProductNotFound`. Trong Editor theo build target đang chọn, nên Mock store cũng ẩn gói. Gói đã mua ở nền tảng kia vẫn được tính khi `GameIAP.LogIn` cùng một tài khoản.)*
+
+```csharp
+// Show the button only when this platform's store sells the product (Chỉ hiện nút khi store của nền tảng này bán gói)
+iosPackButton.SetActive(GameIAP.GetProduct("ios_pack") != null);
 ```
 
 ### 8.6 VIP and entitlements (VIP và quyền lợi)
@@ -604,7 +613,9 @@ var config = IAPConfig.Create()
     .AddNonConsumable("remove_ads", "no_ads", new Reward("no_ads", 1))
     .AddVipSubscription("vip_monthly")       // Is Vip, while active (VIP trong thời hạn)
     .AddVipSubscription("vip_yearly")
-    .AddVipLifetime("vip_lifetime");         // Is Vip, forever (VIP vĩnh viễn)
+    .AddVipLifetime("vip_lifetime")          // Is Vip, forever (VIP vĩnh viễn)
+    .AddConsumable("ios_pack", Reward.Item("gem", 500))
+    .SetPlatforms("ios_pack", ProductPlatforms.AppleOnly);   // App Store only (chỉ App Store)
 
 GameIAP.Initialize(config);
 ```

@@ -320,6 +320,18 @@ namespace TNGame.IAP
             return AddProduct(new ProductDefinition(id, ProductType.Subscription, entitlementId, rewards));
         }
 
+        /// <summary>
+        /// Sell a product on one platform only, e.g. AddConsumable("ios_pack", ...).SetPlatforms("ios_pack", ProductPlatforms.AppleOnly).
+        /// (Chỉ bán sản phẩm trên một nền tảng.)
+        /// </summary>
+        public IAPConfig SetPlatforms(string productId, ProductPlatforms platforms)
+        {
+            var product = FindProduct(productId);
+            if (product == null) throw new ArgumentException("Product '" + productId + "' is not in IAPConfig.", nameof(productId));
+            product.platforms = platforms;
+            return this;
+        }
+
         /// <summary>VIP while the subscription is active, e.g. AddVipSubscription("vip_monthly"). (VIP trong thời hạn gói.)</summary>
         public IAPConfig AddVipSubscription(string id, params Reward[] rewards)
         {
