@@ -21,6 +21,51 @@ namespace TNGame.IAP.Editor
             EditorGUIUtility.PingObject(config);
         }
 
+        // ------------------------------------------------------------------ Store Mode switch (chuyển Store Mode)
+
+        private const string StoreModeMenu = "Tools/TNGame IAP/Store Mode/";
+
+        [MenuItem(StoreModeMenu + "Auto (Editor Mock, device RevenueCat)", priority = 10)]
+        private static void UseAuto() => SetStoreMode(StoreMode.Auto);
+
+        [MenuItem(StoreModeMenu + "Mock (fake purchases)", priority = 11)]
+        private static void UseMock() => SetStoreMode(StoreMode.Mock);
+
+        [MenuItem(StoreModeMenu + "RevenueCat (real purchases)", priority = 12)]
+        private static void UseRevenueCat() => SetStoreMode(StoreMode.RevenueCat);
+
+        [MenuItem(StoreModeMenu + "Auto (Editor Mock, device RevenueCat)", true)]
+        private static bool UseAutoCheck() => CheckStoreMode(StoreModeMenu + "Auto (Editor Mock, device RevenueCat)", StoreMode.Auto);
+
+        [MenuItem(StoreModeMenu + "Mock (fake purchases)", true)]
+        private static bool UseMockCheck() => CheckStoreMode(StoreModeMenu + "Mock (fake purchases)", StoreMode.Mock);
+
+        [MenuItem(StoreModeMenu + "RevenueCat (real purchases)", true)]
+        private static bool UseRevenueCatCheck() => CheckStoreMode(StoreModeMenu + "RevenueCat (real purchases)", StoreMode.RevenueCat);
+
+        private static bool CheckStoreMode(string path, StoreMode mode)
+        {
+            var config = Resources.Load<IAPConfig>(IAPConfig.ResourcesPath);
+            Menu.SetChecked(path, config != null && config.storeMode == mode);
+            return true;
+        }
+
+        private static void SetStoreMode(StoreMode mode)
+        {
+            SetStoreMode(FindOrCreateConfig(), mode);
+        }
+
+        /// <summary>Changes Store Mode with Undo support. (Đổi Store Mode, có Undo.)</summary>
+        internal static void SetStoreMode(IAPConfig config, StoreMode mode)
+        {
+            if (config == null || config.storeMode == mode) return;
+            Undo.RecordObject(config, "Store Mode " + mode);
+            config.storeMode = mode;
+            EditorUtility.SetDirty(config);
+            AssetDatabase.SaveAssetIfDirty(config);
+            Debug.Log("[TNGame.IAP] Store Mode: " + mode + (Application.isPlaying ? " (applies from the next Play · áp dụng từ lần Play sau)" : "") + ".");
+        }
+
         [MenuItem("Tools/TNGame IAP/Documentation", priority = 40)]
         public static void OpenDocs()
         {
@@ -138,8 +183,28 @@ namespace TNGame.IAP.Editor
         }
 
         /// <summary>Which store the Editor and the next build use. (Store mà Editor và bản build kế tiếp sẽ dùng.)</summary>
+        private static readonly StoreMode[] StoreModes = { StoreMode.Auto, StoreMode.Mock, StoreMode.RevenueCat };
+
+        private static readonly GUIContent[] StoreModeLabels =
+        {
+            new GUIContent("Auto", "Editor uses Mock, device builds use RevenueCat. (Editor dùng Mock, bản build dùng RevenueCat.)"),
+            new GUIContent("Mock", "Always the fake store, free purchases. Blocked in release builds. (Luôn dùng store giả, bị chặn ở bản release.)"),
+            new GUIContent("RevenueCat", "Always RevenueCat, real purchases. (Luôn dùng RevenueCat, mua thật.)")
+        };
+
         private static void DrawStoreInUse(IAPConfig config, bool revenueCatReady)
         {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.PrefixLabel(new GUIContent("Store Mode", "Same as the Store Mode field below. (Giống ô Store Mode bên dưới.)"));
+                var index = System.Array.IndexOf(StoreModes, config.storeMode);
+                var next = GUILayout.Toolbar(index, StoreModeLabels);
+                if (next != index && next >= 0) IAPMenu.SetStoreMode(config, StoreModes[next]);
+            }
+
+            if (Application.isPlaying)
+                EditorGUILayout.HelpBox("Store Mode changes apply from the next Play. (Đổi Store Mode có hiệu lực từ lần Play sau.)", MessageType.None);
+
             var target = EditorUserBuildSettings.activeBuildTarget;
             string keyName;
             string key;
@@ -167,7 +232,7 @@ namespace TNGame.IAP.Editor
 
             var worst = editor.Level > build.Level ? editor.Level : build.Level;
             var type = worst == StoreStatusLevel.Error ? MessageType.Error : worst == StoreStatusLevel.Warning ? MessageType.Warning : MessageType.Info;
-            EditorGUILayout.HelpBox("Store Mode: " + config.storeMode + " (Store đang dùng)\n• " + editor.Text + "\n• " + build.Text, type);
+            EditorGUILayout.HelpBox("Store in use (Store đang dùng)\n• " + editor.Text + "\n• " + build.Text, type);
         }
     }
 
