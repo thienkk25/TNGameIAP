@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented here. (Mọi thay đổi đáng chú ý của package được ghi tại đây.)
 
-## [Unreleased]
+## [2.0.0] - 2026-12-15
 
 ### Added (Thêm mới)
 - GitHub Actions: `ci.yml` (package checks, Unity Edit Mode tests on 2022.3 and 6000.0 with and without RevenueCat) and `release.yml` (GitHub Release from the `CHANGELOG` on tag push). (Workflow CI và phát hành.)

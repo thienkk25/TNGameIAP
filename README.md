@@ -119,7 +119,7 @@ RevenueCat handles store communication, receipt validation and entitlement state
 https://github.com/thienkk25/TNGameIAP.git
 ```
 
-Pin a version with a tag: `https://github.com/thienkk25/TNGameIAP.git#v1.0.0`. *(Cố định phiên bản bằng tag.)*
+Pin a version with a tag: `https://github.com/thienkk25/TNGameIAP.git#v2.0.0`. *(Cố định phiên bản bằng tag.)*
 
 **Option B: manifest.json** *(Cách B: sửa manifest.json)* — add to `Packages/manifest.json`:
 
