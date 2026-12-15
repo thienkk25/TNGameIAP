@@ -350,8 +350,17 @@ GameIAP.Initialize(config);
 | `rewards` | Items added to the inventory per purchase, e.g. `gem × 100`. *(Vật phẩm cộng vào kho mỗi lần mua.)* |
 | `mockPrice` | Price label used by the Mock store. *(Giá hiển thị cho Mock store.)* |
 
-The inspector shows live problems (duplicate ids, secret keys, missing entitlement…) and a **Generate IAPIds.cs** button:
-*(Inspector hiện lỗi cấu hình ngay lập tức, và có nút **Generate IAPIds.cs**:)*
+At the top, the inspector shows **which store is used** in the Editor and in the next build (active build target, *Development Build* ticked or not), and warns when that build would fail: Mock in a release build, RevenueCat SDK missing, or the API key for that platform empty. Change `storeMode` and the box updates at once.
+*(Đầu inspector cho biết **store đang dùng** trong Editor và trong bản build kế tiếp (theo nền tảng đang chọn và ô Development Build), và cảnh báo khi bản build đó sẽ lỗi: Mock ở bản release, thiếu RevenueCat SDK, hoặc chưa nhập khoá API của nền tảng. Đổi `storeMode` là ô này cập nhật ngay.)*
+
+```
+Store Mode: Auto (Store đang dùng)
+• Editor: Mock store, fake and free purchases.
+• Android release build: RevenueCat, real purchases.
+```
+
+It also shows live problems (duplicate ids, secret keys, missing entitlement…) and a **Generate IAPIds.cs** button, which writes the product, item and entitlement ids as constants so a typo becomes a compile error:
+*(Inspector cũng hiện lỗi cấu hình ngay lập tức, và có nút **Generate IAPIds.cs** sinh id sản phẩm, vật phẩm, quyền lợi thành hằng số để gõ sai là lỗi biên dịch:)*
 
 ```csharp
 using TNGame.IAP.Generated;

@@ -6,6 +6,7 @@ All notable changes to this package are documented here. (Mọi thay đổi đá
 
 ### Added (Thêm mới)
 - GitHub Actions: `ci.yml` (package checks, Unity Edit Mode tests on 2022.3 and 6000.0 with and without RevenueCat) and `release.yml` (GitHub Release from the `CHANGELOG` on tag push). (Workflow CI và phát hành.)
+- Config inspector shows which store the Editor and the next build will use, and warns when that build would fail (Mock in release, missing SDK, empty API key). (Inspector hiện store mà Editor và bản build sẽ dùng, cảnh báo khi build sẽ lỗi.)
 
 ## [1.1.0] - 2026-12-04
 

@@ -128,11 +128,46 @@ namespace TNGame.IAP.Editor
                 EditorGUILayout.HelpBox("RevenueCat SDK detected - adapter enabled. (Đã nhận RevenueCat SDK.)", MessageType.None);
             }
 
+            DrawStoreInUse(config, installed && defined);
+
             if (Application.isPlaying && GameIAP.Manager != null)
             {
                 EditorGUILayout.HelpBox("Runtime: " + GameIAP.State + " | store " + GameIAP.Manager.Store.Name + " | VIP " + GameIAP.IsVip +
                                         "\nUser: " + GameIAP.AppUserId, MessageType.None);
             }
+        }
+
+        /// <summary>Which store the Editor and the next build use. (Store mà Editor và bản build kế tiếp sẽ dùng.)</summary>
+        private static void DrawStoreInUse(IAPConfig config, bool revenueCatReady)
+        {
+            var target = EditorUserBuildSettings.activeBuildTarget;
+            string keyName;
+            string key;
+            switch (target)
+            {
+                case BuildTarget.iOS:
+                case BuildTarget.tvOS:
+                case BuildTarget.StandaloneOSX:
+                    keyName = "Apple";
+                    key = config.appleApiKey;
+                    break;
+                case BuildTarget.Android:
+                    keyName = config.useAmazon ? "Amazon" : "Google";
+                    key = config.useAmazon ? config.amazonApiKey : config.googleApiKey;
+                    break;
+                default:
+                    keyName = null;
+                    key = null;
+                    break;
+            }
+
+            var editor = StoreModeStatus.ForEditor(config.storeMode, revenueCatReady);
+            var build = StoreModeStatus.ForBuild(config.storeMode, revenueCatReady, target.ToString(), EditorUserBuildSettings.development, keyName,
+                !string.IsNullOrWhiteSpace(key));
+
+            var worst = editor.Level > build.Level ? editor.Level : build.Level;
+            var type = worst == StoreStatusLevel.Error ? MessageType.Error : worst == StoreStatusLevel.Warning ? MessageType.Warning : MessageType.Info;
+            EditorGUILayout.HelpBox("Store Mode: " + config.storeMode + " (Store đang dùng)\n• " + editor.Text + "\n• " + build.Text, type);
         }
     }
 

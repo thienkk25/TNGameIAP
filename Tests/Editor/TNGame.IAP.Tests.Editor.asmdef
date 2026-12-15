@@ -3,6 +3,7 @@
     "rootNamespace": "TNGame.IAP.Tests",
     "references": [
         "TNGame.IAP",
+        "TNGame.IAP.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
